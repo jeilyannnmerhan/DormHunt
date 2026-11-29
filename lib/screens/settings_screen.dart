@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+
+import '../theme.dart';
+
+class SettingsScreen extends StatefulWidget {
+  final String roleLabel;
+
+  const SettingsScreen({super.key, required this.roleLabel});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  bool _pushNotifications = true;
+  bool _emailAlerts = true;
+  bool _darkMode = false;
+  bool _location = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              color: AppColors.blue,
+              padding: EdgeInsets.fromLTRB(10 * s, 14 * s, 14 * s, 16 * s),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.arrow_back_ios_new,
+                        color: Colors.white, size: 22 * s),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Settings',
+                      textAlign: TextAlign.center,
+                      style: bodyStyle(18 * s,
+                          color: Colors.white, weight: FontWeight.w900),
+                    ),
+                  ),
+                  SizedBox(width: 42 * s),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(14 * s, 16 * s, 14 * s, 16 * s),
+                children: [
+                  Text(
+                    '${widget.roleLabel} Preferences',
+                    style: headlineStyle(22 * s, weight: FontWeight.w700),
+                  ),
+                  SizedBox(height: 10 * s),
+                  _toggleTile(
+                    s,
+                    title: 'Push Notifications',
+                    subtitle: 'Get in-app alerts for activity updates.',
+                    value: _pushNotifications,
+                    onChanged: (v) => setState(() => _pushNotifications = v),
+                  ),
+                  _toggleTile(
+                    s,
+                    title: 'Email Alerts',
+                    subtitle: 'Receive summary updates in your email.',
+                    value: _emailAlerts,
+                    onChanged: (v) => setState(() => _emailAlerts = v),
+                  ),
+                  _toggleTile(
+                    s,
+                    title: 'Location Services',
+                    subtitle: 'Use location for nearby dorm suggestions.',
+                    value: _location,
+                    onChanged: (v) => setState(() => _location = v),
+                  ),
+                  _toggleTile(
+                    s,
+                    title: 'Dark Mode',
+                    subtitle: 'Use dark appearance where available.',
+                    value: _darkMode,
+                    onChanged: (v) => setState(() => _darkMode = v),
+                  ),
+                  SizedBox(height: 18 * s),
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF4F8FF),
+                      borderRadius: BorderRadius.circular(16 * s),
+                      border: Border.all(color: const Color(0xFF80B1F7), width: 1.6),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline,
+                            color: AppColors.blue, size: 22 * s),
+                        SizedBox(width: 10 * s),
+                        Expanded(
+                          child: Text(
+                            'Changes are saved instantly.',
+                            style: bodyStyle(14 * s,
+                                color: AppColors.blue,
+                                weight: FontWeight.w900),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toggleTile(
+    double s, {
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Container(
+      margin: EdgeInsets.only(bottom: 10 * s),
+      padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 10 * s),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16 * s),
+        border: Border.all(color: AppColors.line, width: 1.6),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: bodyStyle(16 * s, weight: FontWeight.w900)),
+                Text(
+                  subtitle,
+                  style: bodyStyle(13 * s,
+                      color: Colors.black54, weight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: value,
+            onChanged: onChanged,
+            activeThumbColor: AppColors.blue,
+          ),
+        ],
+      ),
+    );
+  }
+}

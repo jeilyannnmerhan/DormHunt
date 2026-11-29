@@ -1,0 +1,931 @@
+import 'package:flutter/material.dart';
+
+import '../models/dorm.dart';
+import '../theme.dart';
+import 'settings_screen.dart';
+
+class OwnerShellScreen extends StatefulWidget {
+  const OwnerShellScreen({super.key});
+
+  @override
+  State<OwnerShellScreen> createState() => _OwnerShellScreenState();
+}
+
+class _OwnerShellScreenState extends State<OwnerShellScreen> {
+  int _tab = 0;
+  final List<_OwnerInquiry> _inquiries = const [
+    _OwnerInquiry('JA', 'Jeily Ann Merhan', 'Pwde po bang mag visit ma...', '9:37 AM'),
+    _OwnerInquiry('GP', 'Georgie Paras', "I'm interested po sa dorm.", '7:00 PM'),
+    _OwnerInquiry('NH', 'Nicole Hepuller', 'Pwde ka naman mag vis...', '9:37 AM'),
+  ];
+
+  Future<void> _openMenu() async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black12,
+      builder: (context) {
+        return Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 92, right: 18),
+            child: Material(
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                width: 180,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x22000000),
+                      blurRadius: 16,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _menuItem(Icons.person, 'Profile', () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const OwnerProfileScreen()),
+                      );
+                    }),
+                    _menuItem(Icons.settings, 'Settings', () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsScreen(roleLabel: 'Owner'),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _menuItem(IconData icon, String title, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, color: AppColors.blue),
+            const SizedBox(width: 10),
+            Text(title, style: bodyStyle(15, weight: FontWeight.w800)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: _tab == 0 ? _roomsBody(s) : _inquiriesBody(s),
+      bottomNavigationBar: _bottomNav(s),
+    );
+  }
+
+  Widget _roomsBody(double s) {
+    final dorm = sampleDorms.first;
+    final rooms = dorm.rooms;
+
+    return SafeArea(
+      child: Column(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.blue,
+              borderRadius: BorderRadius.only(
+                bottomLeft: Radius.circular(26 * s),
+                bottomRight: Radius.circular(26 * s),
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            padding: EdgeInsets.fromLTRB(16 * s, 14 * s, 14 * s, 16 * s),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Hi, Edmar',
+                          style: headlineStyle(34 * s,
+                              color: Colors.white, weight: FontWeight.w700)),
+                      Text('Mars Street  |  Happy House Dorm',
+                          style: bodyStyle(13 * s,
+                              color: Colors.white, weight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+                IconButton(
+                    onPressed: _openMenu,
+                    icon: Icon(Icons.menu, color: Colors.white, size: 32 * s)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: rooms.isEmpty
+                ? _OwnerEmptyState(
+                    s: s,
+                    icon: Icons.apartment_outlined,
+                    title: 'No Properties Yet',
+                    subtitle:
+                        'Add room entries so students can see your listings.',
+                  )
+                : ListView(
+                    padding: EdgeInsets.fromLTRB(14 * s, 12 * s, 14 * s, 100 * s),
+                    children: [
+                      Text('Quick Metrics', style: headlineStyle(18 * s, weight: FontWeight.w700)),
+                      SizedBox(height: 10 * s),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _metricCard(s, '15 / 20', 'Available Beds', outlined: true),
+                          ),
+                          SizedBox(width: 12 * s),
+                          Expanded(
+                            child: _metricCard(s, '2', 'New Inquiries', outlined: false),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 16 * s),
+                      Text('My Properties', style: headlineStyle(18 * s, weight: FontWeight.w700)),
+                      Text('Edit status to sync live with students',
+                          style: bodyStyle(13 * s, color: Colors.black54, weight: FontWeight.w700)),
+                      SizedBox(height: 10 * s),
+                      ...rooms.map((room) => Padding(
+                            padding: EdgeInsets.only(bottom: 10 * s),
+                            child: _roomCard(s, room),
+                          )),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricCard(double s, String value, String label, {required bool outlined}) {
+    return Container(
+      height: 88 * s,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14 * s),
+        border: Border.all(color: AppColors.line, width: 1.7),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(value,
+              style: headlineStyle(36 * s,
+                  color: Colors.black, weight: FontWeight.w700)),
+          Text(label,
+              style: bodyStyle(14 * s,
+                  color: Colors.black87,
+                  weight: outlined ? FontWeight.w800 : FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+
+  Widget _roomCard(double s, Room room) {
+    return Container(
+      padding: EdgeInsets.all(10 * s),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14 * s),
+        border: Border.all(color: AppColors.line, width: 1.6),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10 * s),
+            child: Image.asset(
+              'assets/images/dorm1.jpg',
+              width: 78 * s,
+              height: 78 * s,
+              fit: BoxFit.cover,
+            ),
+          ),
+          SizedBox(width: 10 * s),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(room.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: bodyStyle(16 * s, weight: FontWeight.w900)),
+                Text('${room.capacityLabel}  |  P ${room.price}/ month',
+                    style: bodyStyle(13 * s,
+                        color: Colors.black87, weight: FontWeight.w700)),
+                SizedBox(height: 6 * s),
+                Row(
+                  children: [
+                    Text('Status:',
+                        style: bodyStyle(14 * s,
+                            color: Colors.black87, weight: FontWeight.w900)),
+                    SizedBox(width: 6 * s),
+                    Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 10 * s, vertical: 2 * s),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0xFF7CB2FF), width: 1.2),
+                      ),
+                      child: Text(
+                        room.status == RoomStatus.full ? 'Full' : 'Active',
+                        style: bodyStyle(12 * s,
+                            color: AppColors.blue, weight: FontWeight.w900),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 8 * s),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => OwnerRoomEditScreen(room: room)),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.red,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8 * s),
+                side: const BorderSide(color: AppColors.line, width: 1.4),
+              ),
+            ),
+            child: Text('Edit',
+                style: bodyStyle(15 * s,
+                    color: Colors.white, weight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _inquiriesBody(double s) {
+    return SafeArea(
+      child: Column(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.blue,
+              borderRadius: BorderRadius.only(
+                bottomLeft: Radius.circular(26 * s),
+                bottomRight: Radius.circular(26 * s),
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            padding: EdgeInsets.fromLTRB(16 * s, 14 * s, 14 * s, 16 * s),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Hi, Edmar',
+                          style: headlineStyle(34 * s,
+                              color: Colors.white, weight: FontWeight.w700)),
+                      Text('Mars Street  |  Happy House Dorm',
+                          style: bodyStyle(13 * s,
+                              color: Colors.white, weight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+                IconButton(
+                    onPressed: _openMenu,
+                    icon: Icon(Icons.menu, color: Colors.white, size: 32 * s)),
+              ],
+            ),
+          ),
+          SizedBox(height: 14 * s),
+          Expanded(
+            child: _inquiries.isEmpty
+                ? _OwnerEmptyState(
+                    s: s,
+                    icon: Icons.mark_email_unread_outlined,
+                    title: 'No Inquiries Yet',
+                    subtitle: 'Incoming messages from students will show here.',
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.symmetric(horizontal: 14 * s),
+                    itemBuilder: (_, i) => _OwnerInquiryCard(s: s, data: _inquiries[i]),
+                    separatorBuilder: (_, __) => SizedBox(height: 12 * s),
+                    itemCount: _inquiries.length,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomNav(double s) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFD9DFE9), width: 1.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            _navItem(s, 0, Icons.grid_view_rounded, 'Rooms', badge: null),
+            _navItem(s, 1, Icons.chat_bubble_outline_rounded, 'Inquiries', badge: 2),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(double s, int index, IconData icon, String label, {int? badge}) {
+    final selected = _tab == index;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _tab = index),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 10 * s),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon,
+                      size: 30 * s,
+                      color: selected ? AppColors.blue : AppColors.darkBlue),
+                  if (badge != null)
+                    Positioned(
+                      right: -8,
+                      top: -6,
+                      child: Text('$badge',
+                          style: bodyStyle(14 * s,
+                              color: AppColors.red, weight: FontWeight.w900)),
+                    ),
+                ],
+              ),
+              SizedBox(height: 4 * s),
+              Text(
+                label,
+                style: bodyStyle(12 * s,
+                    color: selected ? AppColors.blue : Colors.black,
+                    weight: selected ? FontWeight.w900 : FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class OwnerRoomEditScreen extends StatefulWidget {
+  final Room room;
+  const OwnerRoomEditScreen({super.key, required this.room});
+
+  @override
+  State<OwnerRoomEditScreen> createState() => _OwnerRoomEditScreenState();
+}
+
+class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
+  bool _active = true;
+  int _occupied = 3;
+  int _rate = 2500;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              color: AppColors.blue,
+              padding: EdgeInsets.fromLTRB(10 * s, 12 * s, 14 * s, 12 * s),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.arrow_back_ios_new,
+                        color: Colors.white, size: 22 * s),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Hi, Edmar',
+                            style: headlineStyle(32 * s,
+                                color: Colors.white, weight: FontWeight.w700)),
+                        Text('Mars Street  |  Happy House Dorm',
+                            style: bodyStyle(12 * s,
+                                color: Colors.white70, weight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(14 * s, 12 * s, 14 * s, 20 * s),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                          child: Text('Happy House Dorm',
+                              style: headlineStyle(32 * s, weight: FontWeight.w700))),
+                      Icon(Icons.close, color: AppColors.blue, size: 30 * s),
+                    ],
+                  ),
+                  SizedBox(height: 8 * s),
+                  Text('Room Label', style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                  SizedBox(height: 6 * s),
+                  _field(s, widget.room.name),
+                  SizedBox(height: 10 * s),
+                  Text('Room Availability Status', style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                  SizedBox(height: 8 * s),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _statusButton(s, 'Active', _active, () => setState(() => _active = true)),
+                      ),
+                      SizedBox(width: 10 * s),
+                      Expanded(
+                        child: _statusButton(s, 'Fully Occupied', !_active,
+                            () => setState(() => _active = false), red: true),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 12 * s),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _numberPanel(
+                          s,
+                          'Occupied Beds',
+                          '$_occupied/4',
+                          left: () => setState(() {
+                            if (_occupied > 0) _occupied--;
+                          }),
+                          right: () => setState(() {
+                            if (_occupied < 4) _occupied++;
+                          }),
+                        ),
+                      ),
+                      SizedBox(width: 10 * s),
+                      Expanded(
+                        child: _numberPanel(
+                          s,
+                          'Monthly Rate',
+                          '$_rate / mo',
+                          left: () => setState(() {
+                            if (_rate > 1500) _rate -= 100;
+                          }),
+                          right: () => setState(() => _rate += 100),
+                          red: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 18 * s),
+                  SizedBox(
+                    height: 52 * s,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.red,
+                        elevation: 2,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12 * s)),
+                      ),
+                      icon: Icon(Icons.check_circle_outline,
+                          size: 22 * s, color: Colors.white),
+                      label: Text('Save Room Status',
+                          style: bodyStyle(18 * s,
+                              color: Colors.white, weight: FontWeight.w900)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _field(double s, String value) {
+    return Container(
+      height: 42 * s,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12 * s),
+        border: Border.all(color: const Color(0xFF6DA4F5), width: 2),
+      ),
+      child: Text(value, style: bodyStyle(16 * s, weight: FontWeight.w900)),
+    );
+  }
+
+  Widget _statusButton(double s, String label, bool selected, VoidCallback onTap,
+      {bool red = false}) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 44 * s,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? (red ? AppColors.red : Colors.white) : Colors.white,
+          borderRadius: BorderRadius.circular(12 * s),
+          border: Border.all(
+            color: red ? AppColors.red : AppColors.darkBlue,
+            width: 2,
+          ),
+        ),
+        child: Text(
+          label,
+          style: bodyStyle(16 * s,
+              color: selected ? (red ? Colors.white : AppColors.ink) : AppColors.ink,
+              weight: FontWeight.w900),
+        ),
+      ),
+    );
+  }
+
+  Widget _numberPanel(double s, String title, String value,
+      {required VoidCallback left,
+      required VoidCallback right,
+      bool red = false}) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12 * s),
+        border: Border.all(
+            color: red ? const Color(0xFFFF6A6A) : const Color(0xFF6DA4F5), width: 2),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(vertical: 6 * s),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF9FBFF),
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(10 * s),
+                topRight: Radius.circular(10 * s),
+              ),
+              border: Border(
+                  bottom: BorderSide(
+                      color: red ? const Color(0xFFFF6A6A) : const Color(0xFF6DA4F5),
+                      width: 1.4)),
+            ),
+            child: Text(title,
+                textAlign: TextAlign.center,
+                style: bodyStyle(15 * s, weight: FontWeight.w900)),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 10 * s),
+            child: Row(
+              children: [
+                _roundBtn(s, Icons.remove, left),
+                Expanded(
+                  child: Text(value,
+                      textAlign: TextAlign.center,
+                      style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                ),
+                _roundBtn(s, Icons.add, right),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _roundBtn(double s, IconData icon, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        width: 24 * s,
+        height: 24 * s,
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.line, width: 1.4),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: 14 * s),
+      ),
+    );
+  }
+}
+
+class OwnerProfileScreen extends StatelessWidget {
+  const OwnerProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              color: AppColors.blue,
+              padding: EdgeInsets.fromLTRB(10 * s, 14 * s, 14 * s, 16 * s),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.arrow_back_ios_new,
+                        color: Colors.white, size: 22 * s),
+                  ),
+                  Expanded(
+                    child: Text('My Profile',
+                        textAlign: TextAlign.center,
+                        style: bodyStyle(18 * s,
+                            color: Colors.white, weight: FontWeight.w900)),
+                  ),
+                  SizedBox(width: 42 * s),
+                ],
+              ),
+            ),
+            SizedBox(height: 14 * s),
+            Container(
+              margin: EdgeInsets.symmetric(horizontal: 14 * s),
+              padding: EdgeInsets.symmetric(horizontal: 16 * s, vertical: 14 * s),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18 * s),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x22000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 34 * s,
+                    backgroundColor: AppColors.blue,
+                    child: CircleAvatar(
+                      radius: 30 * s,
+                      backgroundColor: Colors.white,
+                      child: Text('KH',
+                          style: bodyStyle(22 * s,
+                              color: AppColors.blue, weight: FontWeight.w900)),
+                    ),
+                  ),
+                  SizedBox(height: 10 * s),
+                  Text('Kate Nicole Hepuller',
+                      style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                  SizedBox(height: 6 * s),
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16 * s, vertical: 3 * s),
+                    decoration: BoxDecoration(
+                      color: AppColors.yellow,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.blue, width: 1.3),
+                    ),
+                    child: Text('Owner',
+                        style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 14 * s),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14 * s),
+              child: Column(
+                children: [
+                  _profileTile(s, Icons.email_outlined, 'Email', 'katenicole@gmail.com'),
+                  SizedBox(height: 10 * s),
+                  _profileTile(
+                      s, Icons.phone_android_outlined, 'Mobile Number', '0912 - 345 - 6789'),
+                  SizedBox(height: 10 * s),
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18 * s),
+                      border: Border.all(color: const Color(0xFFFF8C8C), width: 2),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 32 * s,
+                          height: 32 * s,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFE6E6),
+                            borderRadius: BorderRadius.circular(8 * s),
+                          ),
+                          child: Icon(Icons.home, color: Colors.white, size: 20 * s),
+                        ),
+                        SizedBox(width: 10 * s),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('See Properties',
+                                  style: bodyStyle(16 * s, weight: FontWeight.w900)),
+                              Text('1 saved Dormitory',
+                                  style: bodyStyle(14 * s,
+                                      color: Colors.black54, weight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, size: 28 * s),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _profileTile(double s, IconData icon, String title, String value) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4F8FF),
+        borderRadius: BorderRadius.circular(18 * s),
+        border: Border.all(color: const Color(0xFF80B1F7), width: 2),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36 * s,
+            height: 36 * s,
+            decoration: BoxDecoration(
+              color: AppColors.blue,
+              borderRadius: BorderRadius.circular(10 * s),
+            ),
+            child: Icon(icon, color: Colors.white, size: 22 * s),
+          ),
+          SizedBox(width: 10 * s),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: bodyStyle(14 * s,
+                        color: Colors.black54, weight: FontWeight.w800)),
+                Text(value, style: bodyStyle(16 * s, weight: FontWeight.w900)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OwnerInquiryCard extends StatelessWidget {
+  final double s;
+  final _OwnerInquiry data;
+
+  const _OwnerInquiryCard({required this.s, required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18 * s),
+        border: Border.all(color: const Color(0xFFFF7373), width: 1.6),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44 * s,
+            height: 44 * s,
+            decoration: BoxDecoration(
+              color: AppColors.blue,
+              borderRadius: BorderRadius.circular(10 * s),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              data.initials,
+              style: bodyStyle(18 * s,
+                  color: AppColors.yellow, weight: FontWeight.w900),
+            ),
+          ),
+          SizedBox(width: 10 * s),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(data.name, style: bodyStyle(16 * s, weight: FontWeight.w900)),
+                Text(data.preview,
+                    style: bodyStyle(14 * s,
+                        color: Colors.black87, weight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          Column(
+            children: [
+              Text(data.time,
+                  style: bodyStyle(13 * s,
+                      color: Colors.black87, weight: FontWeight.w800)),
+              SizedBox(height: 8 * s),
+              Container(
+                width: 8 * s,
+                height: 8 * s,
+                decoration: const BoxDecoration(
+                  color: AppColors.red,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OwnerInquiry {
+  final String initials;
+  final String name;
+  final String preview;
+  final String time;
+
+  const _OwnerInquiry(this.initials, this.name, this.preview, this.time);
+}
+
+class _OwnerEmptyState extends StatelessWidget {
+  final double s;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _OwnerEmptyState({
+    required this.s,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(24 * s),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 56 * s, color: AppColors.blue),
+            SizedBox(height: 10 * s),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: headlineStyle(22 * s, weight: FontWeight.w700)),
+            SizedBox(height: 6 * s),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: bodyStyle(14 * s,
+                  color: Colors.black54, weight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -242,13 +242,11 @@ class _Hero extends StatelessWidget {
   final Dorm dorm;
   final double s;
   final bool wide;
-  final double? height; // fixed height (wide layout)
   final bool fill; // fill the height given by the parent (wide layout)
   const _Hero(
       {required this.dorm,
       required this.s,
       this.wide = false,
-      this.height,
       this.fill = false});
 
   @override
@@ -296,10 +294,7 @@ class _Hero extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: radius,
-            child: height != null
-                ? SizedBox(
-                    height: height, width: double.infinity, child: photo)
-                : AspectRatio(aspectRatio: 1.6, child: photo),
+            child: AspectRatio(aspectRatio: 1.6, child: photo),
           ),
           if (!wide)
             Positioned(
@@ -673,15 +668,14 @@ class _StatusBadge extends StatelessWidget {
 
 class _MapPlaceholder extends StatelessWidget {
   final double s;
-  final double? height;
-  const _MapPlaceholder({required this.s, this.height});
+  const _MapPlaceholder({required this.s});
 
   @override
   Widget build(BuildContext context) {
     // TODO(teammates): replace with Google Maps widget.
     return Container(
       width: double.infinity,
-      height: height ?? 120 * s,
+      height: 120 * s,
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: AppColors.darkBlue, width: 1.5),
