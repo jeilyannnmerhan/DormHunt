@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import '../models/dorm.dart';
 import '../theme.dart';
 
@@ -53,7 +55,7 @@ class DormDetailScreen extends StatelessWidget {
                             SizedBox(height: 16 * s),
                             _Availability(dorm: dorm, s: s),
                             SizedBox(height: 16 * s),
-                            _MapPlaceholder(s: s),
+                            _MapPlaceholder(dorm: dorm, s: s),
                           ],
                         ),
                       ),
@@ -199,7 +201,7 @@ class DormDetailScreen extends StatelessWidget {
                                 children: [
                                   Expanded(
                                     flex: 11,
-                                    child: _LocationPanel(s: t),
+                                    child: _LocationPanel(dorm: dorm, s: t),
                                   ),
                                   const SizedBox(width: 44),
                                   Expanded(
@@ -667,44 +669,39 @@ class _StatusBadge extends StatelessWidget {
 }
 
 class _MapPlaceholder extends StatelessWidget {
+  final Dorm dorm;
   final double s;
-  const _MapPlaceholder({required this.s});
+  const _MapPlaceholder({required this.dorm, required this.s});
 
   @override
   Widget build(BuildContext context) {
-    // TODO(teammates): replace with Google Maps widget.
     return Container(
       width: double.infinity,
       height: 120 * s,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: AppColors.darkBlue, width: 1.5),
       ),
-      child: Stack(
+      child: FlutterMap(
+        options: MapOptions(
+          initialCenter: LatLng(dorm.latitude, dorm.longitude),
+          initialZoom: 15,
+        ),
         children: [
-          Positioned.fill(child: CustomPaint(painter: _CrossPainter())),
-          Center(
-            child: Container(
-              color: Colors.white,
-              padding:
-                  EdgeInsets.symmetric(horizontal: 10 * s, vertical: 4 * s),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.map_outlined,
-                      size: 18 * s, color: AppColors.darkBlue),
-                  SizedBox(width: 6 * s),
-                  Flexible(
-                    child: Text(
-                      'Map of the dorm location',
-                      style: TextStyle(
-                          fontSize: 13 * s, color: AppColors.darkBlue),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.example.dormhunt',
           ),
+          MarkerLayer(markers: [
+            Marker(
+              point: LatLng(dorm.latitude, dorm.longitude),
+              width: 36,
+              height: 36,
+              child: const Icon(Icons.location_on,
+                  color: AppColors.red, size: 36),
+            ),
+          ]),
         ],
       ),
     );
@@ -713,38 +710,36 @@ class _MapPlaceholder extends StatelessWidget {
 
 /// Map placeholder that fills whatever space its parent gives it.
 class _MapFill extends StatelessWidget {
-  const _MapFill();
+  final Dorm dorm;
+  const _MapFill({required this.dorm});
 
   @override
   Widget build(BuildContext context) {
-    // TODO(teammates): replace with Google Maps widget.
     return Container(
       constraints: const BoxConstraints(minHeight: 180),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: AppColors.darkBlue, width: 1.5),
       ),
-      child: Stack(
+      child: FlutterMap(
+        options: MapOptions(
+          initialCenter: LatLng(dorm.latitude, dorm.longitude),
+          initialZoom: 15,
+        ),
         children: [
-          Positioned.fill(child: CustomPaint(painter: _CrossPainter())),
-          Center(
-            child: Container(
-              color: Colors.white,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.map_outlined, size: 22, color: AppColors.darkBlue),
-                  SizedBox(width: 8),
-                  Text(
-                    'Map of the dorm location',
-                    style: TextStyle(fontSize: 15, color: AppColors.darkBlue),
-                  ),
-                ],
-              ),
-            ),
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.example.dormhunt',
           ),
+          MarkerLayer(markers: [
+            Marker(
+              point: LatLng(dorm.latitude, dorm.longitude),
+              width: 36,
+              height: 36,
+              child: const Icon(Icons.location_on,
+                  color: AppColors.red, size: 36),
+            ),
+          ]),
         ],
       ),
     );
@@ -754,8 +749,9 @@ class _MapFill extends StatelessWidget {
 /// Plain location block (no panel). Its title lines up with the title of the
 /// availability panel and the map spans the same height as the panel's content.
 class _LocationPanel extends StatelessWidget {
+  final Dorm dorm;
   final double s;
-  const _LocationPanel({required this.s});
+  const _LocationPanel({required this.dorm, required this.s});
 
   @override
   Widget build(BuildContext context) {
@@ -766,24 +762,10 @@ class _LocationPanel extends StatelessWidget {
           padding: EdgeInsets.only(top: 1.5 + 12 * s, bottom: 10 * s),
           child: _SectionTitle('Dorm Location', s),
         ),
-        const Expanded(child: _MapFill()),
+        Expanded(child: _MapFill(dorm: dorm)),
       ],
     );
   }
-}
-
-class _CrossPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = AppColors.darkBlue
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset.zero, Offset(size.width, size.height), p);
-    canvas.drawLine(Offset(size.width, 0), Offset(0, size.height), p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
 class _MessageButton extends StatelessWidget {

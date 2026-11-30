@@ -200,6 +200,16 @@ Complete the DormHunt MVP using the existing visual design, simple Flutter/Dart 
 - Create one implementation commit, or separate commits per task where practical.
 - Push only after implementation and validation.
 
+## Implemented Locally
+
+- Local account registration and login for Student/Dorm Owner roles
+- On-device SHA-256 password storage
+- Local password reset
+- Local profile, settings, saved dorm, room status, chat, reservation, inquiry-read, and property persistence
+- Dorm Owner property create/edit/delete
+- Custom properties displayed in Student Explore
+- Free OpenStreetMap/flutter_map detail views with dorm coordinates
+
 ## Infrastructure Follow-up Not Implemented Locally
 
 The following require a real project/provider and secrets:

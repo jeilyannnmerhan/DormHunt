@@ -17,6 +17,47 @@ class Room {
     required this.status,
   });
 
+  Room copyWith({
+    String? name,
+    String? capacityLabel,
+    int? price,
+    int? availableSlots,
+    int? totalSlots,
+    RoomStatus? status,
+  }) {
+    return Room(
+      name: name ?? this.name,
+      capacityLabel: capacityLabel ?? this.capacityLabel,
+      price: price ?? this.price,
+      availableSlots: availableSlots ?? this.availableSlots,
+      totalSlots: totalSlots ?? this.totalSlots,
+      status: status ?? this.status,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'capacityLabel': capacityLabel,
+        'price': price,
+        'availableSlots': availableSlots,
+        'totalSlots': totalSlots,
+        'status': status.name,
+      };
+
+  factory Room.fromJson(Map<String, dynamic> json) {
+    return Room(
+      name: json['name'] as String,
+      capacityLabel: json['capacityLabel'] as String,
+      price: json['price'] as int,
+      availableSlots: json['availableSlots'] as int,
+      totalSlots: json['totalSlots'] as int,
+      status: RoomStatus.values.firstWhere(
+        (value) => value.name == json['status'],
+        orElse: () => RoomStatus.available,
+      ),
+    );
+  }
+
   String get badgeLabel {
     if (status == RoomStatus.full) return 'Full';
     return totalSlots > 1 ? '$availableSlots/$totalSlots Available' : 'Available';
@@ -35,6 +76,8 @@ class Dorm {
   final bool isVerifiedHost;
   final List<String> inclusions;
   final List<Room> rooms;
+  final double latitude;
+  final double longitude;
 
   const Dorm({
     required this.name,
@@ -48,7 +91,78 @@ class Dorm {
     this.isVerifiedHost = false,
     this.inclusions = const [],
     this.rooms = const [],
+    this.latitude = 13.7586,
+    this.longitude = 121.0515,
   });
+
+  Dorm copyWith({
+    String? name,
+    String? address,
+    int? price,
+    String? roomType,
+    String? image,
+    String? description,
+    int? slotsAvailable,
+    String? hostName,
+    bool? isVerifiedHost,
+    List<String>? inclusions,
+    List<Room>? rooms,
+    double? latitude,
+    double? longitude,
+  }) {
+    return Dorm(
+      name: name ?? this.name,
+      address: address ?? this.address,
+      price: price ?? this.price,
+      roomType: roomType ?? this.roomType,
+      image: image ?? this.image,
+      description: description ?? this.description,
+      slotsAvailable: slotsAvailable ?? this.slotsAvailable,
+      hostName: hostName ?? this.hostName,
+      isVerifiedHost: isVerifiedHost ?? this.isVerifiedHost,
+      inclusions: inclusions ?? this.inclusions,
+      rooms: rooms ?? this.rooms,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'address': address,
+        'price': price,
+        'roomType': roomType,
+        'image': image,
+        'description': description,
+        'slotsAvailable': slotsAvailable,
+        'hostName': hostName,
+        'isVerifiedHost': isVerifiedHost,
+        'inclusions': inclusions,
+        'rooms': rooms.map((room) => room.toJson()).toList(),
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+
+  factory Dorm.fromJson(Map<String, dynamic> json) {
+    return Dorm(
+      name: json['name'] as String,
+      address: json['address'] as String,
+      price: json['price'] as int,
+      roomType: json['roomType'] as String,
+      image: json['image'] as String?,
+      description: json['description'] as String? ?? '',
+      slotsAvailable: json['slotsAvailable'] as int? ?? 0,
+      hostName: json['hostName'] as String? ?? 'Dorm Owner',
+      isVerifiedHost: json['isVerifiedHost'] as bool? ?? false,
+      inclusions: (json['inclusions'] as List<dynamic>?)?.cast<String>() ?? const [],
+      rooms: (json['rooms'] as List<dynamic>?)
+              ?.map((room) => Room.fromJson(room as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 13.7586,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 121.0515,
+    );
+  }
 }
 
 const sampleDorms = <Dorm>[

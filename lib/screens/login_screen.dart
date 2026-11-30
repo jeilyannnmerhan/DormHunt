@@ -23,6 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    AppRepository.ensureDemoAccounts();
     _restoreSession();
   }
 
@@ -47,6 +48,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _signIn() async {
     if (!_formKey.currentState!.validate()) return;
+    final account = await AppRepository.loginAccount(
+      role: _student ? 'student' : 'owner',
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
+    if (account == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invalid email, password, or role')),
+      );
+      return;
+    }
+    await AppRepository.setProfile(
+      !_student,
+      name: account['name'] as String,
+      email: account['email'] as String,
+      mobile: account['mobile'] as String,
+    );
     await AppRepository.setActiveRole(_student ? 'student' : 'owner');
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -58,12 +77,118 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  void _showForgotPassword() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Password reset is unavailable until a cloud account provider is configured.'),
+  Future<void> _showForgotPassword() async {
+    final emailController = TextEditingController();
+    final passwordController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reset local password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration:
+                  const InputDecoration(labelText: 'New password (6+ characters)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
       ),
     );
+    if (confirmed == true) {
+      final password = passwordController.text;
+      if (password.length < 6) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Password must have at least 6 characters')),
+        );
+      } else {
+        final updated = await AppRepository.resetLocalPassword(
+          role: _student ? 'student' : 'owner',
+          email: emailController.text,
+          newPassword: password,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(updated
+              ? 'Local password updated'
+              : 'No matching local account found')),
+        );
+      }
+    }
+    emailController.dispose();
+    passwordController.dispose();
+  }
+
+  Future<void> _showRegistration() async {
+    final nameController = TextEditingController();
+    final emailController = TextEditingController();
+    final mobileController = TextEditingController();
+    final passwordController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Create local account'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
+              TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+              TextField(controller: mobileController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number')),
+              TextField(controller: passwordController, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Create')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      if (nameController.text.trim().isEmpty ||
+          !RegExp(r'^\S+@\S+\.\S+$').hasMatch(emailController.text.trim()) ||
+          passwordController.text.length < 6) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a name, valid email, and 6+ character password')),
+        );
+      } else {
+        final error = await AppRepository.registerAccount(
+          role: _student ? 'student' : 'owner',
+          name: nameController.text,
+          email: emailController.text,
+          mobile: mobileController.text,
+          password: passwordController.text,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error ?? 'Local account created')),
+        );
+      }
+    }
+    nameController.dispose();
+    emailController.dispose();
+    mobileController.dispose();
+    passwordController.dispose();
   }
 
   @override
@@ -165,17 +290,39 @@ class _LoginScreenState extends State<LoginScreen> {
                             SizedBox(height: 12 * s),
                             _label('Password', s),
                             _passwordField(s),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: _showForgotPassword,
-                                child: Text(
-                                  'Forgot password?',
-                                  style: bodyStyle(13 * s,
-                                      color: AppColors.blue,
-                                      weight: FontWeight.w900),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextButton(
+                                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                                    onPressed: _showForgotPassword,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Forgot password?',
+                                        style: bodyStyle(13 * s,
+                                            color: AppColors.blue,
+                                            weight: FontWeight.w900),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                Expanded(
+                                  child: TextButton(
+                                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                                    onPressed: _showRegistration,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Create account',
+                                        style: bodyStyle(13 * s,
+                                            color: AppColors.red,
+                                            weight: FontWeight.w900),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             SizedBox(height: 8 * s),
                             SizedBox(

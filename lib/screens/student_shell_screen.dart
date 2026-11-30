@@ -21,11 +21,23 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   String _room = 'Room Type';
 
   final Set<String> _savedDormNames = {};
+  final List<Dorm> _customDorms = [];
 
   @override
   void initState() {
     super.initState();
     _loadSavedDorms();
+    _loadCustomDorms();
+  }
+
+  Future<void> _loadCustomDorms() async {
+    final dorms = await AppRepository.getProperties();
+    if (!mounted) return;
+    setState(() {
+      _customDorms
+        ..clear()
+        ..addAll(dorms);
+    });
   }
 
   Future<void> _loadSavedDorms() async {
@@ -59,7 +71,8 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   List<Dorm> get _results {
     final q = _query.trim().toLowerCase();
-    return sampleDorms.where((d) {
+    final allDorms = <Dorm>[..._customDorms, ...sampleDorms];
+    return allDorms.where((d) {
       final text = '${d.name} ${d.address}'.toLowerCase();
       final isSaved = _savedDormNames.contains(d.name);
       return (_savedOnly ? isSaved : true) &&

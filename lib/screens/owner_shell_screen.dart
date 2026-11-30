@@ -15,11 +15,130 @@ class OwnerShellScreen extends StatefulWidget {
 
 class _OwnerShellScreenState extends State<OwnerShellScreen> {
   int _tab = 0;
+  final List<Dorm> _properties = [];
+  final Set<String> _readInquiries = {};
   final List<_OwnerInquiry> _inquiries = const [
     _OwnerInquiry('JA', 'Jeily Ann Merhan', 'Pwde po bang mag visit ma...', '9:37 AM'),
     _OwnerInquiry('GP', 'Georgie Paras', "I'm interested po sa dorm.", '7:00 PM'),
     _OwnerInquiry('NH', 'Nicole Hepuller', 'Pwde ka naman mag vis...', '9:37 AM'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProperties();
+    _loadReadInquiries();
+  }
+
+  Future<void> _loadReadInquiries() async {
+    final names = await AppRepository.getReadInquiries();
+    if (!mounted) return;
+    setState(() {
+      _readInquiries
+        ..clear()
+        ..addAll(names);
+    });
+  }
+
+  Future<void> _loadProperties() async {
+    final properties = await AppRepository.getProperties();
+    if (!mounted) return;
+    setState(() {
+      _properties
+        ..clear()
+        ..addAll(properties);
+    });
+  }
+
+  Future<void> _saveProperties() async {
+    await AppRepository.setProperties(_properties);
+  }
+
+  Future<void> _showPropertyDialog({Dorm? existing}) async {
+    final nameController = TextEditingController(text: existing?.name ?? 'New Dorm');
+    final addressController = TextEditingController(text: existing?.address ?? 'Mars Street');
+    final priceController = TextEditingController(text: '${existing?.price ?? 3000}');
+    final roomTypeController = TextEditingController(text: existing?.roomType ?? 'Bedspace');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(existing == null ? 'Add Property' : 'Edit Property'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Dorm name')),
+              TextField(controller: addressController, decoration: const InputDecoration(labelText: 'Address')),
+              TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Monthly rate')),
+              TextField(controller: roomTypeController, decoration: const InputDecoration(labelText: 'Room type')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final price = int.tryParse(priceController.text.trim()) ?? 3000;
+      final property = Dorm(
+        name: nameController.text.trim().isEmpty ? 'New Dorm' : nameController.text.trim(),
+        address: addressController.text.trim().isEmpty ? 'Mars Street' : addressController.text.trim(),
+        price: price,
+        roomType: roomTypeController.text.trim().isEmpty ? 'Bedspace' : roomTypeController.text.trim(),
+        image: existing?.image ?? 'assets/images/dorm1.jpg',
+        description: existing?.description ?? 'Dormitory managed by this owner.',
+        slotsAvailable: existing?.slotsAvailable ?? 1,
+        hostName: existing?.hostName ?? 'Dorm Owner',
+        isVerifiedHost: existing?.isVerifiedHost ?? false,
+        inclusions: existing?.inclusions ?? const [],
+        rooms: existing?.rooms ?? [
+          Room(
+            name: '${nameController.text.trim().isEmpty ? 'New Dorm' : nameController.text.trim()} - Room 1',
+            capacityLabel: '4 pax ${roomTypeController.text.trim().isEmpty ? 'Bedspace' : roomTypeController.text.trim()}',
+            price: price,
+            availableSlots: 1,
+            totalSlots: 4,
+            status: RoomStatus.available,
+          ),
+        ],
+      );
+      setState(() {
+        if (existing == null) {
+          _properties.add(property);
+        } else {
+          final index = _properties.indexOf(existing);
+          if (index >= 0) {
+            _properties[index] = property;
+          }
+        }
+      });
+      await _saveProperties();
+    }
+    nameController.dispose();
+    addressController.dispose();
+    priceController.dispose();
+    roomTypeController.dispose();
+  }
+
+  Future<void> _deleteProperty(Dorm property) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete property'),
+        content: Text('Remove ${property.name}?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      setState(() => _properties.remove(property));
+      await _saveProperties();
+    }
+  }
 
   Future<void> _openMenu() async {
     await showDialog<void>(
@@ -100,8 +219,8 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   }
 
   Widget _roomsBody(double s) {
-    final dorm = sampleDorms.first;
-    final rooms = dorm.rooms;
+    final properties = _properties.isEmpty ? <Dorm>[sampleDorms.first] : _properties;
+    final rooms = properties.expand((property) => property.rooms).toList();
 
     return SafeArea(
       child: Column(
@@ -170,10 +289,74 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                         ],
                       ),
                       SizedBox(height: 16 * s),
-                      Text('My Properties', style: headlineStyle(18 * s, weight: FontWeight.w700)),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('My Properties',
+                                style: headlineStyle(18 * s,
+                                    weight: FontWeight.w700)),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => _showPropertyDialog(),
+                            icon: const Icon(Icons.add, color: AppColors.blue),
+                            label: Text('Add',
+                                style: bodyStyle(14 * s,
+                                    color: AppColors.blue,
+                                    weight: FontWeight.w900)),
+                          ),
+                        ],
+                      ),
                       Text('Edit status to sync live with students',
-                          style: bodyStyle(13 * s, color: Colors.black54, weight: FontWeight.w700)),
+                          style: bodyStyle(13 * s,
+                              color: Colors.black54,
+                              weight: FontWeight.w700)),
                       SizedBox(height: 10 * s),
+                      if (_properties.isNotEmpty)
+                        ..._properties.map((property) => Padding(
+                              padding: EdgeInsets.only(bottom: 10 * s),
+                              child: Container(
+                                padding: EdgeInsets.all(10 * s),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(14 * s),
+                                  border: Border.all(
+                                      color: AppColors.line, width: 1.6),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(property.name,
+                                              style: bodyStyle(16 * s,
+                                                  weight: FontWeight.w900)),
+                                          Text(property.address,
+                                              style: bodyStyle(12 * s,
+                                                  color: Colors.black54,
+                                                  weight: FontWeight.w700)),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Edit property',
+                                      onPressed: () =>
+                                          _showPropertyDialog(existing: property),
+                                      icon: const Icon(Icons.edit_outlined,
+                                          color: AppColors.blue),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Delete property',
+                                      onPressed: () =>
+                                          _deleteProperty(property),
+                                      icon: const Icon(Icons.delete_outline,
+                                          color: AppColors.red),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )),
                       ...rooms.map((room) => Padding(
                             padding: EdgeInsets.only(bottom: 10 * s),
                             child: _roomCard(s, room),
@@ -344,13 +527,23 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                 : ListView.separated(
                     padding: EdgeInsets.symmetric(horizontal: 14 * s),
                     itemBuilder: (_, i) => InkWell(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => StudentChatScreen(peerName: _inquiries[i].name),
-                        ),
-                      ),
+                      onTap: () async {
+                        final navigator = Navigator.of(context);
+                        setState(() => _readInquiries.add(_inquiries[i].name));
+                        await AppRepository.setReadInquiries(_readInquiries.toList());
+                        if (!mounted) return;
+                        navigator.push(
+                          MaterialPageRoute(
+                            builder: (_) => StudentChatScreen(peerName: _inquiries[i].name),
+                          ),
+                        );
+                      },
                       borderRadius: BorderRadius.circular(18 * s),
-                      child: _OwnerInquiryCard(s: s, data: _inquiries[i]),
+                      child: _OwnerInquiryCard(
+                        s: s,
+                        data: _inquiries[i],
+                        unread: !_readInquiries.contains(_inquiries[i].name),
+                      ),
                     ),
                     separatorBuilder: (_, __) => SizedBox(height: 12 * s),
                     itemCount: _inquiries.length,
@@ -372,7 +565,15 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
         child: Row(
           children: [
             _navItem(s, 0, Icons.grid_view_rounded, 'Rooms', badge: null),
-            _navItem(s, 1, Icons.chat_bubble_outline_rounded, 'Inquiries', badge: 2),
+            _navItem(
+              s,
+              1,
+              Icons.chat_bubble_outline_rounded,
+              'Inquiries',
+              badge: _inquiries
+                  .where((inquiry) => !_readInquiries.contains(inquiry.name))
+                  .length,
+            ),
           ],
         ),
       ),
@@ -441,9 +642,12 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
 
   Future<void> _loadRoomStatus() async {
     final status = await AppRepository.getRoomStatus(widget.room.name);
+    final details = await AppRepository.getRoomDetails(widget.room.name);
     if (!mounted) return;
     setState(() {
       _active = status != 'fully_occupied';
+      _occupied = details['occupied'] as int? ?? 3;
+      _rate = details['rate'] as int? ?? widget.room.price;
     });
   }
 
@@ -451,6 +655,11 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
     await AppRepository.setRoomStatus(
       widget.room.name,
       _active ? 'active' : 'fully_occupied',
+    );
+    await AppRepository.setRoomDetails(
+      widget.room.name,
+      occupied: _occupied,
+      rate: _rate,
     );
     if (!mounted) return;
     Navigator.of(context).pop();
@@ -924,8 +1133,9 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
 class _OwnerInquiryCard extends StatelessWidget {
   final double s;
   final _OwnerInquiry data;
+  final bool unread;
 
-  const _OwnerInquiryCard({required this.s, required this.data});
+  const _OwnerInquiryCard({required this.s, required this.data, this.unread = true});
 
   @override
   Widget build(BuildContext context) {
@@ -969,14 +1179,15 @@ class _OwnerInquiryCard extends StatelessWidget {
                   style: bodyStyle(13 * s,
                       color: Colors.black87, weight: FontWeight.w800)),
               SizedBox(height: 8 * s),
-              Container(
-                width: 8 * s,
-                height: 8 * s,
-                decoration: const BoxDecoration(
-                  color: AppColors.red,
-                  shape: BoxShape.circle,
+              if (unread)
+                Container(
+                  width: 8 * s,
+                  height: 8 * s,
+                  decoration: const BoxDecoration(
+                    color: AppColors.red,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
             ],
           ),
         ],
