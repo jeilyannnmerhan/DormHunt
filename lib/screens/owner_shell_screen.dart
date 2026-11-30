@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/dorm.dart';
+import '../services/app_repository.dart';
 import '../theme.dart';
 import 'settings_screen.dart';
+import 'student_shell_screen.dart';
 
 class OwnerShellScreen extends StatefulWidget {
   const OwnerShellScreen({super.key});
@@ -341,7 +343,15 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   )
                 : ListView.separated(
                     padding: EdgeInsets.symmetric(horizontal: 14 * s),
-                    itemBuilder: (_, i) => _OwnerInquiryCard(s: s, data: _inquiries[i]),
+                    itemBuilder: (_, i) => InkWell(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => StudentChatScreen(peerName: _inquiries[i].name),
+                        ),
+                      ),
+                      borderRadius: BorderRadius.circular(18 * s),
+                      child: _OwnerInquiryCard(s: s, data: _inquiries[i]),
+                    ),
                     separatorBuilder: (_, __) => SizedBox(height: 12 * s),
                     itemCount: _inquiries.length,
                   ),
@@ -422,6 +432,29 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
   bool _active = true;
   int _occupied = 3;
   int _rate = 2500;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoomStatus();
+  }
+
+  Future<void> _loadRoomStatus() async {
+    final status = await AppRepository.getRoomStatus(widget.room.name);
+    if (!mounted) return;
+    setState(() {
+      _active = status != 'fully_occupied';
+    });
+  }
+
+  Future<void> _saveRoomStatus() async {
+    await AppRepository.setRoomStatus(
+      widget.room.name,
+      _active ? 'active' : 'fully_occupied',
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -523,7 +556,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
                   SizedBox(
                     height: 52 * s,
                     child: ElevatedButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: _saveRoomStatus,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.red,
                         elevation: 2,
@@ -649,8 +682,76 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
   }
 }
 
-class OwnerProfileScreen extends StatelessWidget {
+class OwnerProfileScreen extends StatefulWidget {
   const OwnerProfileScreen({super.key});
+
+  @override
+  State<OwnerProfileScreen> createState() => _OwnerProfileScreenState();
+}
+
+class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
+  String _name = 'Kate Nicole Hepuller';
+  String _email = 'katenicole@gmail.com';
+  String _mobile = '0912 - 345 - 6789';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final profile = await AppRepository.getProfile(true);
+    if (!mounted) return;
+    setState(() {
+      _name = profile['name']!;
+      _email = profile['email']!;
+      _mobile = profile['mobile']!;
+    });
+  }
+
+  Future<void> _editProfile() async {
+    final nameController = TextEditingController(text: _name);
+    final emailController = TextEditingController(text: _email);
+    final mobileController = TextEditingController(text: _mobile);
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit Profile'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
+              TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+              TextField(controller: mobileController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (result == true) {
+      await AppRepository.setProfile(
+        true,
+        name: nameController.text.trim().isEmpty ? _name : nameController.text.trim(),
+        email: emailController.text.trim().isEmpty ? _email : emailController.text.trim(),
+        mobile: mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _name = nameController.text.trim().isEmpty ? _name : nameController.text.trim();
+        _email = emailController.text.trim().isEmpty ? _email : emailController.text.trim();
+        _mobile = mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim();
+      });
+    }
+    nameController.dispose();
+    emailController.dispose();
+    mobileController.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -709,8 +810,11 @@ class OwnerProfileScreen extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: 10 * s),
-                  Text('Kate Nicole Hepuller',
-                      style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                  InkWell(
+                    onTap: _editProfile,
+                    child: Text(_name,
+                        style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                  ),
                   SizedBox(height: 6 * s),
                   Container(
                     padding:
@@ -731,10 +835,10 @@ class OwnerProfileScreen extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 14 * s),
               child: Column(
                 children: [
-                  _profileTile(s, Icons.email_outlined, 'Email', 'katenicole@gmail.com'),
+                  _profileTile(s, Icons.email_outlined, 'Email', _email),
                   SizedBox(height: 10 * s),
                   _profileTile(
-                      s, Icons.phone_android_outlined, 'Mobile Number', '0912 - 345 - 6789'),
+                      s, Icons.phone_android_outlined, 'Mobile Number', _mobile),
                   SizedBox(height: 10 * s),
                   Container(
                     padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),

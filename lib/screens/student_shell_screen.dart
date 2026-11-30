@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/dorm.dart';
+import '../services/app_repository.dart';
 import '../theme.dart';
 import 'dorm_detail_screen.dart';
 import 'settings_screen.dart';
@@ -19,10 +20,21 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   String _price = 'Price Range';
   String _room = 'Room Type';
 
-  final Set<String> _savedDormNames = {
-    sampleDorms[0].name,
-    sampleDorms[1].name,
-  };
+  final Set<String> _savedDormNames = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedDorms();
+  }
+
+  Future<void> _loadSavedDorms() async {
+    final names = await AppRepository.getSavedDorms();
+    if (!mounted) return;
+    setState(() => _savedDormNames
+      ..clear()
+      ..addAll(names));
+  }
 
   static const _prices = [
     'Price Range',
@@ -57,7 +69,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     }).toList();
   }
 
-  void _toggleSave(Dorm dorm) {
+  Future<void> _toggleSave(Dorm dorm) async {
     setState(() {
       if (_savedDormNames.contains(dorm.name)) {
         _savedDormNames.remove(dorm.name);
@@ -65,6 +77,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
         _savedDormNames.add(dorm.name);
       }
     });
+    await AppRepository.setSavedDorms(_savedDormNames.toList());
   }
 
   Future<void> _openProfile() async {
@@ -496,9 +509,77 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   }
 }
 
-class StudentProfileScreen extends StatelessWidget {
+class StudentProfileScreen extends StatefulWidget {
   final int savedCount;
   const StudentProfileScreen({super.key, required this.savedCount});
+
+  @override
+  State<StudentProfileScreen> createState() => _StudentProfileScreenState();
+}
+
+class _StudentProfileScreenState extends State<StudentProfileScreen> {
+  String _name = 'Jeily Ann Merhan';
+  String _email = 'jeilyann@gmail.com';
+  String _mobile = '0912 - 345 - 6789';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final profile = await AppRepository.getProfile(false);
+    if (!mounted) return;
+    setState(() {
+      _name = profile['name']!;
+      _email = profile['email']!;
+      _mobile = profile['mobile']!;
+    });
+  }
+
+  Future<void> _editProfile(double s) async {
+    final nameController = TextEditingController(text: _name);
+    final emailController = TextEditingController(text: _email);
+    final mobileController = TextEditingController(text: _mobile);
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit Profile'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
+              TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+              TextField(controller: mobileController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (result == true) {
+      await AppRepository.setProfile(
+        false,
+        name: nameController.text.trim().isEmpty ? _name : nameController.text.trim(),
+        email: emailController.text.trim().isEmpty ? _email : emailController.text.trim(),
+        mobile: mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _name = nameController.text.trim().isEmpty ? _name : nameController.text.trim();
+        _email = emailController.text.trim().isEmpty ? _email : emailController.text.trim();
+        _mobile = mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim();
+      });
+    }
+    nameController.dispose();
+    emailController.dispose();
+    mobileController.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -557,8 +638,11 @@ class StudentProfileScreen extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: 10 * s),
-                  Text('Jeily Ann Merhan',
-                      style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                  InkWell(
+                    onTap: () => _editProfile(s),
+                    child: Text(_name,
+                        style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                  ),
                   SizedBox(height: 6 * s),
                   Container(
                     padding:
@@ -579,10 +663,10 @@ class StudentProfileScreen extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 14 * s),
               child: Column(
                 children: [
-                  _profileTile(s, Icons.email_outlined, 'Email', 'jeilyann@gmail.com'),
+                  _profileTile(s, Icons.email_outlined, 'Email', _email),
                   SizedBox(height: 10 * s),
                   _profileTile(
-                      s, Icons.phone_android_outlined, 'Mobile Number', '0912 - 345 - 6789'),
+                      s, Icons.phone_android_outlined, 'Mobile Number', _mobile),
                   SizedBox(height: 10 * s),
                   InkWell(
                     onTap: () => Navigator.of(context).pop(true),
@@ -604,7 +688,7 @@ class StudentProfileScreen extends StatelessWidget {
                               children: [
                                 Text('Saved Dormitories',
                                     style: bodyStyle(16 * s, weight: FontWeight.w900)),
-                                Text('$savedCount saved Dormitory',
+                                Text('${widget.savedCount} saved Dormitory',
                                     style: bodyStyle(14 * s,
                                         color: Colors.black54, weight: FontWeight.w700)),
                               ],
@@ -671,7 +755,23 @@ class StudentChatScreen extends StatefulWidget {
 
 class _StudentChatScreenState extends State<StudentChatScreen> {
   final TextEditingController _ctrl = TextEditingController();
-  final List<String> _messages = ['Message...'];
+  final List<String> _messages = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+  }
+
+  Future<void> _loadMessages() async {
+    final messages = await AppRepository.getChat(widget.peerName);
+    if (!mounted) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..addAll(messages);
+    });
+  }
 
   @override
   void dispose() {
@@ -679,11 +779,12 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
     super.dispose();
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _ctrl.text.trim();
     if (text.isEmpty) return;
     setState(() => _messages.add(text));
     _ctrl.clear();
+    await AppRepository.setChat(widget.peerName, _messages);
   }
 
   @override

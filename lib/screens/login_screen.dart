@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../services/app_repository.dart';
 import '../theme.dart';
 import 'owner_shell_screen.dart';
 import 'student_shell_screen.dart';
@@ -13,12 +14,54 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _student = true;
+  bool _obscurePassword = true;
 
-  void _signIn() {
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    final role = await AppRepository.getActiveRole();
+    if (!mounted || role == null) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => _student ? const StudentShellScreen() : const OwnerShellScreen(),
+        builder: (_) => role == 'owner'
+            ? const OwnerShellScreen()
+            : const StudentShellScreen(),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    if (!_formKey.currentState!.validate()) return;
+    await AppRepository.setActiveRole(_student ? 'student' : 'owner');
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => _student
+            ? const StudentShellScreen()
+            : const OwnerShellScreen(),
+      ),
+    );
+  }
+
+  void _showForgotPassword() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Password reset is unavailable until a cloud account provider is configured.'),
       ),
     );
   }
@@ -72,8 +115,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       Padding(
                         padding: EdgeInsets.fromLTRB(14 * s, 14 * s, 14 * s, 16 * s),
-                        child: Column(
-                          children: [
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            children: [
                             Container(
                               padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
                               decoration: BoxDecoration(
@@ -116,11 +161,23 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             SizedBox(height: 14 * s),
                             _label('Email', s),
-                            _textField(s),
+                            _emailField(s),
                             SizedBox(height: 12 * s),
                             _label('Password', s),
-                            _textField(s),
-                            SizedBox(height: 26 * s),
+                            _passwordField(s),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _showForgotPassword,
+                                child: Text(
+                                  'Forgot password?',
+                                  style: bodyStyle(13 * s,
+                                      color: AppColors.blue,
+                                      weight: FontWeight.w900),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 8 * s),
                             SizedBox(
                               width: double.infinity,
                               height: 56 * s,
@@ -138,11 +195,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Text(
-                                      'Sign in as ${_student ? 'Student' : 'Owner'}',
-                                      style: bodyStyle(20 * s,
-                                          color: Colors.white,
-                                          weight: FontWeight.w900),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          'Sign in as ${_student ? 'Student' : 'Owner'}',
+                                          style: bodyStyle(20 * s,
+                                              color: Colors.white,
+                                              weight: FontWeight.w900),
+                                        ),
+                                      ),
                                     ),
                                     SizedBox(width: 10 * s),
                                     Icon(Icons.arrow_forward,
@@ -151,7 +213,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                             ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -203,15 +266,71 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _textField(double s) {
-    return Container(
-      height: 52 * s,
-      decoration: BoxDecoration(
-        color: AppColors.fieldFill,
-        borderRadius: BorderRadius.circular(16 * s),
-        border: Border.all(color: const Color(0xFF4B5563), width: 1.8),
+  Widget _emailField(double s) {
+    return TextFormField(
+      controller: _emailController,
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      validator: (value) {
+        final text = value?.trim() ?? '';
+        if (text.isEmpty) return 'Email is required';
+        if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(text)) {
+          return 'Enter a valid email';
+        }
+        return null;
+      },
+      decoration: _inputDecoration(s),
+    );
+  }
+
+  Widget _passwordField(double s) {
+    return TextFormField(
+      controller: _passwordController,
+      obscureText: _obscurePassword,
+      textInputAction: TextInputAction.done,
+      onFieldSubmitted: (_) => _signIn(),
+      validator: (value) {
+        if ((value ?? '').isEmpty) return 'Password is required';
+        if ((value ?? '').length < 6) return 'Use at least 6 characters';
+        return null;
+      },
+      decoration: _inputDecoration(s).copyWith(
+        suffixIcon: IconButton(
+          onPressed: () {
+            setState(() => _obscurePassword = !_obscurePassword);
+          },
+          icon: Icon(
+            _obscurePassword
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined,
+            color: AppColors.darkBlue,
+          ),
+        ),
       ),
-      child: const SizedBox.expand(),
+    );
+  }
+
+  InputDecoration _inputDecoration(double s) {
+    return InputDecoration(
+      filled: true,
+      fillColor: AppColors.fieldFill,
+      contentPadding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16 * s),
+        borderSide: const BorderSide(color: Color(0xFF4B5563), width: 1.8),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16 * s),
+        borderSide: const BorderSide(color: Color(0xFF4B5563), width: 1.8),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16 * s),
+        borderSide: const BorderSide(color: AppColors.blue, width: 2),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16 * s),
+        borderSide: const BorderSide(color: AppColors.red, width: 1.8),
+      ),
     );
   }
 }

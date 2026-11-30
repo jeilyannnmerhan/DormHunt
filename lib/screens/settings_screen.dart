@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_repository.dart';
 import '../theme.dart';
+import 'login_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final String roleLabel;
@@ -16,6 +18,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _emailAlerts = true;
   bool _darkMode = false;
   bool _location = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final settings = await AppRepository.getSettings();
+    if (!mounted) return;
+    setState(() {
+      _pushNotifications = settings['push'] ?? true;
+      _emailAlerts = settings['email'] ?? true;
+      _location = settings['location'] ?? true;
+      _darkMode = settings['dark'] ?? false;
+    });
+  }
+
+  Future<void> _setSetting(String key, bool value) async {
+    await AppRepository.setSetting(key, value);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,28 +85,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Push Notifications',
                     subtitle: 'Get in-app alerts for activity updates.',
                     value: _pushNotifications,
-                    onChanged: (v) => setState(() => _pushNotifications = v),
+                    onChanged: (v) {
+                      setState(() => _pushNotifications = v);
+                      _setSetting('push', v);
+                    },
                   ),
                   _toggleTile(
                     s,
                     title: 'Email Alerts',
                     subtitle: 'Receive summary updates in your email.',
                     value: _emailAlerts,
-                    onChanged: (v) => setState(() => _emailAlerts = v),
+                    onChanged: (v) {
+                      setState(() => _emailAlerts = v);
+                      _setSetting('email', v);
+                    },
                   ),
                   _toggleTile(
                     s,
                     title: 'Location Services',
                     subtitle: 'Use location for nearby dorm suggestions.',
                     value: _location,
-                    onChanged: (v) => setState(() => _location = v),
+                    onChanged: (v) {
+                      setState(() => _location = v);
+                      _setSetting('location', v);
+                    },
                   ),
                   _toggleTile(
                     s,
                     title: 'Dark Mode',
                     subtitle: 'Use dark appearance where available.',
                     value: _darkMode,
-                    onChanged: (v) => setState(() => _darkMode = v),
+                    onChanged: (v) {
+                      setState(() => _darkMode = v);
+                      _setSetting('dark', v);
+                    },
                   ),
                   SizedBox(height: 18 * s),
                   Container(
@@ -108,6 +143,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  SizedBox(height: 18 * s),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48 * s,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        final navigator = Navigator.of(context);
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Log out'),
+                            content: const Text('End this local session?'),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(false),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(true),
+                                child: const Text('Log out'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) return;
+                        await AppRepository.setActiveRole(null);
+                        if (!mounted) return;
+                        navigator.pushAndRemoveUntil(
+                          MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          (_) => false,
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.red,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24 * s),
+                        ),
+                      ),
+                      icon: const Icon(Icons.logout, color: Colors.white),
+                      label: Text(
+                        'Log out',
+                        style: bodyStyle(16 * s,
+                            color: Colors.white, weight: FontWeight.w900),
+                      ),
                     ),
                   ),
                 ],
