@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
@@ -431,26 +431,40 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   Widget _searchBar(double s) {
     return Container(
-      height: 42 * s,
+      height: 44 * s,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24 * s),
       ),
       child: TextField(
         onChanged: (v) => setState(() => _query = v),
+        textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
+          isDense: true,
           border: InputBorder.none,
-          prefixIcon: Icon(Icons.search, size: 28 * s, color: Colors.black),
+          prefixIcon: Padding(
+            padding: EdgeInsets.only(left: 14 * s, right: 8 * s),
+            child: Icon(
+              Icons.search,
+              size: 24 * s,
+              color: Colors.black54,
+            ),
+          ),
+          prefixIconConstraints: BoxConstraints(
+            minWidth: 46 * s,
+            minHeight: 42 * s,
+          ),
           hintText: 'Search Street, Dorm Name...',
-          hintStyle: bodyStyle(13.5 * s,
-              color: Colors.black87, weight: FontWeight.w800)
-              .copyWith(fontStyle: FontStyle.italic),
-          contentPadding: EdgeInsets.symmetric(vertical: 9 * s),
+          hintStyle: bodyStyle(
+            13.5 * s,
+            color: Colors.black45,
+            weight: FontWeight.w600,
+          ).copyWith(fontStyle: FontStyle.italic),
+          contentPadding: EdgeInsets.only(right: 16 * s),
         ),
       ),
     );
   }
-
   Widget _filterPill(double s, String value, List<String> items, ValueChanged<String> onChanged) {
     return Container(
       height: 42 * s,
@@ -930,84 +944,176 @@ class _StudentDormCard extends StatelessWidget {
     required this.onSave,
   });
 
+  String _availabilityLabel(Dorm d) {
+    if (d.roomType.toLowerCase() == 'single') return 'Limited';
+    if (d.roomType.toLowerCase() == 'bedspace') return 'Available';
+    return 'Full';
+  }
+
+  Color _availabilityColor(String status) {
+    switch (status) {
+      case 'Available':
+        return AppColors.blue;
+      case 'Limited':
+        return const Color(0xFFE68A00);
+      default:
+        return AppColors.red;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20 * s),
-      child: Container(
-        padding: EdgeInsets.all(12 * s),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(20 * s),
-          border: Border.all(color: AppColors.line, width: 1.8),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10 * s),
-              child: Image.asset(
-                dorm.image ?? 'assets/images/dorm1.jpg',
-                width: 92 * s,
-                height: 92 * s,
-                fit: BoxFit.cover,
+    final status = _availabilityLabel(dorm);
+    final badgeColor = _availabilityColor(status);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20 * s),
+        child: Container(
+          padding: EdgeInsets.all(12 * s),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(20 * s),
+            border: Border.all(color: AppColors.line, width: 1.8),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x14000000),
+                blurRadius: 10,
+                offset: Offset(0, 4),
               ),
-            ),
-            SizedBox(width: 12 * s),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+
+              Stack(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          dorm.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: headlineStyle(24 * s, weight: FontWeight.w700),
-                        ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14 * s),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Image.asset(
+                        dorm.image ?? 'assets/images/dorm1.jpg',
+                        width: double.infinity,
+                        fit: BoxFit.cover,
                       ),
-                      IconButton(
-                        onPressed: onSave,
-                        icon: Icon(
-                          saved ? Icons.favorite : Icons.favorite_border,
-                          color: AppColors.red,
-                          size: 28 * s,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  Text(
-                    dorm.address,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: bodyStyle(16 * s, weight: FontWeight.w800),
-                  ),
-                  SizedBox(height: 10 * s),
-                  Align(
-                    alignment: Alignment.centerRight,
+                  Positioned(
+                    top: 10 * s,
+                    left: 10 * s,
                     child: Container(
-                      width: 120 * s,
-                      height: 40 * s,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12 * s,
+                        vertical: 5 * s,
+                      ),
                       decoration: BoxDecoration(
-                        color: AppColors.yellow,
-                        borderRadius: BorderRadius.circular(18 * s),
-                        border: Border.all(color: AppColors.line, width: 1.8),
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x26000000),
+                            blurRadius: 6,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        status,
+                        style: bodyStyle(
+                          12 * s,
+                          color: Colors.white,
+                          weight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 8 * s,
+                    right: 8 * s,
+                    child: Material(
+                      color: Colors.white.withOpacity(0.92),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onSave,
+                        child: Padding(
+                          padding: EdgeInsets.all(7 * s),
+                          child: Icon(
+                            saved ? Icons.favorite : Icons.favorite_border,
+                            color: AppColors.red,
+                            size: 22 * s,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+              SizedBox(height: 12 * s),
+
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      dorm.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: headlineStyle(
+                        20 * s,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 10 * s),
+                  Text(
+                    '₱${dorm.price}',
+                    style: headlineStyle(
+                      22 * s,
+                      color: AppColors.yellow,
+                      weight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 4 * s),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: EdgeInsets.only(right: 4 * s),
+                        child: Icon(
+                          Icons.location_on_outlined,
+                          size: 16 * s,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
+                    TextSpan(text: dorm.address),
+                  ],
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: bodyStyle(
+                  13.5 * s,
+                  color: Colors.black54,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
-
 class _MessageCard extends StatelessWidget {
   final double s;
   final _ChatPreview data;
