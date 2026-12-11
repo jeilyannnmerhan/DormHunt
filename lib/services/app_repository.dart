@@ -37,6 +37,46 @@ class AppRepository {
   /// original on-device demo mode (also what widget tests use).
   static bool get isCloud => SupabaseConfig.enabled;
 
+  /// Part of [email] before `@`, or empty string if missing.
+  static String emailPrefix(String? email) {
+    final trimmed = (email ?? '').trim();
+    if (trimmed.isEmpty) return '';
+    final at = trimmed.indexOf('@');
+    return (at > 0 ? trimmed.substring(0, at) : trimmed).trim();
+  }
+
+  /// First name for the home-screen greeting, falling back to the email
+  /// prefix before `@`, or `'there'` if both are empty.
+  static String greetingName({String? name, String? email}) {
+    final trimmedName = (name ?? '').trim();
+    if (trimmedName.isNotEmpty) {
+      return trimmedName.split(RegExp(r'\s+')).first;
+    }
+    final prefix = emailPrefix(email);
+    if (prefix.isNotEmpty) return prefix;
+    return 'there';
+  }
+
+  /// Display name for profile screens: [name] when present, otherwise the
+  /// email prefix before `@`.
+  static String displayName({String? name, String? email}) {
+    final trimmedName = (name ?? '').trim();
+    if (trimmedName.isNotEmpty) return trimmedName;
+    return emailPrefix(email);
+  }
+
+  /// One- or two-letter avatar initials from [name], falling back to [email].
+  static String initialsFor({String? name, String? email}) {
+    final source = displayName(name: name, email: email);
+    final parts = source
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
   static Future<List<String>> getSavedDorms() async {
     if (isCloud) {
       try {
@@ -330,12 +370,13 @@ class AppRepository {
   /// Cloud: apply the owner's room editor values. Throws on failure.
   static Future<void> updateRoom(
     Room room, {
+    String? name,
     required bool active,
     required int occupied,
     required int rate,
   }) =>
       CloudRepository.updateRoom(room,
-          active: active, occupied: occupied, rate: rate);
+          name: name, active: active, occupied: occupied, rate: rate);
 
   /// The signed-in owner's properties (cloud) or the on-device list (local).
   /// Cloud: throws on failure (it used to look like "No properties yet").

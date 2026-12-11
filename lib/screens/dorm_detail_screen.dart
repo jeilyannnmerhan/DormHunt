@@ -12,12 +12,48 @@ class DormDetailScreen extends StatelessWidget {
   final Dorm dorm;
   const DormDetailScreen({super.key, required this.dorm});
 
+  bool get _hasCloudOwner =>
+      !AppRepository.isCloud || (dorm.id.isNotEmpty && dorm.ownerId.isNotEmpty);
+
+  bool get _isOwnListing =>
+      AppRepository.isCloud &&
+      dorm.ownerId.isNotEmpty &&
+      dorm.ownerId == CloudRepository.userId;
+
+  bool get _canTakeReservations => _hasCloudOwner && !_isOwnListing;
+
+  String? get _unavailableReason {
+    if (!AppRepository.isCloud) return null;
+    if (dorm.id.isEmpty || dorm.ownerId.isEmpty) {
+      return 'Sample listing — only dorms with a registered owner can take messages or reservations.';
+    }
+    if (_isOwnListing) {
+      return 'This is your own listing.';
+    }
+    return null;
+  }
+
   Future<void> _message(BuildContext context) async {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
-    // Real chat needs a Supabase dorm that has an owner account.
-    if (AppRepository.isCloud && dorm.id.isNotEmpty && dorm.ownerId.isNotEmpty) {
+    if (AppRepository.isCloud) {
+      if (dorm.id.isEmpty || dorm.ownerId.isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This is a sample listing with no owner account yet, so messaging isn\'t available.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (_isOwnListing) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('This is your own listing.')),
+        );
+        return;
+      }
       try {
         final conversationId = await CloudRepository.conversationFor(dorm);
         await navigator.push(
@@ -37,7 +73,7 @@ class DormDetailScreen extends StatelessWidget {
       return;
     }
 
-    // Demo listings (no owner account) and local mode keep the old screen.
+    // Local demo mode keeps the on-device placeholder chat.
     await navigator.push(
       MaterialPageRoute(builder: (_) => ChatScreen(dorm: dorm)),
     );
@@ -45,6 +81,16 @@ class DormDetailScreen extends StatelessWidget {
 
   Future<void> _reserve(BuildContext context, Room room) async {
     final messenger = ScaffoldMessenger.of(context);
+    if (!_canTakeReservations) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            _unavailableReason ?? 'This listing cannot take reservations.',
+          ),
+        ),
+      );
+      return;
+    }
     final request = await showModalBottomSheet<_ReserveRequest>(
       context: context,
       isScrollControlled: true,
@@ -55,12 +101,17 @@ class DormDetailScreen extends StatelessWidget {
       builder: (_) => _ReserveSheet(dorm: dorm, room: room),
     );
     if (request == null) return;
-    final problem = await AppRepository.reserveRoom(
-      dorm: dorm,
-      room: room,
-      moveInDate: request.moveInDate,
-      note: request.note,
-    );
+    String? problem;
+    try {
+      problem = await AppRepository.reserveRoom(
+        dorm: dorm,
+        room: room,
+        moveInDate: request.moveInDate,
+        note: request.note,
+      );
+    } catch (e) {
+      problem = CloudRepository.describe(e);
+    }
     messenger.showSnackBar(SnackBar(
       content: Text(problem ??
           'Request sent. Track it under Reservations in the menu.'),
@@ -109,7 +160,10 @@ class DormDetailScreen extends StatelessWidget {
                             _Availability(
                                 dorm: dorm,
                                 s: s,
-                                onReserve: (room) => _reserve(context, room)),
+                                notice: _unavailableReason,
+                                onReserve: _canTakeReservations
+                                    ? (room) => _reserve(context, room)
+                                    : null),
                             SizedBox(height: 16 * s),
                             _MapPlaceholder(dorm: dorm, s: s),
                           ],
@@ -122,7 +176,10 @@ class DormDetailScreen extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.fromLTRB(18 * s, 8 * s, 18 * s, 16 * s),
                 child: _MessageButton(
-                    s: s, maxWidth: 300, onTap: () => _message(context)),
+                    s: s,
+                    maxWidth: 300,
+                    muted: !_canTakeReservations,
+                    onTap: () => _message(context)),
               ),
             ],
           ),
@@ -273,8 +330,10 @@ class DormDetailScreen extends StatelessWidget {
                                   child: _Availability(
                                       dorm: dorm,
                                       s: t,
-                                      onReserve: (room) =>
-                                          _reserve(context, room)),
+                                      notice: _unavailableReason,
+                                      onReserve: _canTakeReservations
+                                          ? (room) => _reserve(context, room)
+                                          : null),
                                 ),
                               ],
                             ),
@@ -282,6 +341,7 @@ class DormDetailScreen extends StatelessWidget {
                             _MessageButton(
                                 s: t,
                                 maxWidth: 460,
+                                muted: !_canTakeReservations,
                                 onTap: () => _message(context)),
                           ],
                         ),
@@ -611,7 +671,13 @@ class _Availability extends StatelessWidget {
   final Dorm dorm;
   final double s;
   final ValueChanged<Room>? onReserve;
-  const _Availability({required this.dorm, required this.s, this.onReserve});
+  final String? notice;
+  const _Availability({
+    required this.dorm,
+    required this.s,
+    this.onReserve,
+    this.notice,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -626,6 +692,18 @@ class _Availability extends StatelessWidget {
             padding: EdgeInsets.only(left: 4 * s, bottom: 10 * s),
             child: _SectionTitle('Dorm Room Availability', s),
           ),
+          if (notice != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(4 * s, 0, 4 * s, 10 * s),
+              child: Text(
+                notice!,
+                style: TextStyle(
+                  fontSize: 12 * s,
+                  color: AppColors.slate,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
           if (dorm.rooms.isEmpty)
             Padding(
               padding: EdgeInsets.all(8 * s),
@@ -990,8 +1068,13 @@ class _MessageButton extends StatelessWidget {
   final double s;
   final double maxWidth;
   final VoidCallback onTap;
-  const _MessageButton(
-      {required this.s, required this.onTap, this.maxWidth = 420});
+  final bool muted;
+  const _MessageButton({
+    required this.s,
+    required this.onTap,
+    this.maxWidth = 420,
+    this.muted = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1004,7 +1087,7 @@ class _MessageButton extends StatelessWidget {
           child: ElevatedButton(
             onPressed: onTap,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.red,
+              backgroundColor: muted ? AppColors.slate : AppColors.red,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: const StadiumBorder(),

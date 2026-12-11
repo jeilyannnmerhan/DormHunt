@@ -64,6 +64,14 @@ class CloudRepository {
 
   static String? get userId => _db.auth.currentUser?.id;
 
+  static String? get userEmail => _db.auth.currentUser?.email;
+
+  static String? get userName {
+    final raw = _db.auth.currentUser?.userMetadata?['name'] as String?;
+    final trimmed = raw?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
   static const _networkError =
       'Could not reach the server. Check your connection and try again.';
 
@@ -266,16 +274,20 @@ class CloudRepository {
     final uid = userId;
     if (uid == null) return null;
     final p = await _fetchProfile(uid);
+    final authEmail = userEmail ?? '';
+    final metaName = userName ?? '';
     if (p == null) {
       return {
-        'name': '',
-        'email': _db.auth.currentUser?.email ?? '',
-        'mobile': '',
+        'name': metaName,
+        'email': authEmail,
+        'mobile': (_db.auth.currentUser?.userMetadata?['mobile'] as String?) ?? '',
       };
     }
+    final dbName = (p['name'] as String? ?? '').trim();
+    final dbEmail = (p['email'] as String? ?? '').trim();
     return {
-      'name': p['name'] as String? ?? '',
-      'email': p['email'] as String? ?? '',
+      'name': dbName.isNotEmpty ? dbName : metaName,
+      'email': dbEmail.isNotEmpty ? dbEmail : authEmail,
       'mobile': p['mobile'] as String? ?? '',
     };
   }
@@ -381,6 +393,7 @@ class CloudRepository {
   /// Applies the owner's room editor values and derives slots/status.
   static Future<void> updateRoom(
     Room room, {
+    String? name,
     required bool active,
     required int occupied,
     required int rate,
@@ -391,7 +404,9 @@ class CloudRepository {
     final status = available == 0
         ? 'full'
         : (available < total ? 'limited' : 'available');
+    final trimmedName = name?.trim();
     await _db.from('rooms').update({
+      if (trimmedName != null && trimmedName.isNotEmpty) 'name': trimmedName,
       'price': rate,
       'available_slots': available,
       'status': status,
@@ -442,7 +457,16 @@ class CloudRepository {
     if (dorm.ownerId.isEmpty) {
       throw StateError('This listing has no owner account yet.');
     }
+    if (dorm.ownerId == uid) {
+      throw StateError('You cannot message yourself on your own listing.');
+    }
     final profile = await _fetchProfile(uid);
+    final rawName = (profile?['name'] as String? ?? '').trim();
+    final fallbackName = userName ??
+        ((userEmail ?? '').contains('@')
+            ? userEmail!.split('@').first.trim()
+            : '');
+    final studentName = rawName.isNotEmpty ? rawName : fallbackName;
     try {
       final row = await _db
           .from('conversations')
@@ -450,7 +474,7 @@ class CloudRepository {
             'dorm_id': dorm.id,
             'student_id': uid,
             'owner_id': dorm.ownerId,
-            'student_name': profile?['name'] ?? '',
+            'student_name': studentName,
           })
           .select('id')
           .single();
@@ -529,12 +553,14 @@ class CloudRepository {
       final unread = owner &&
           last['sender_id'] != uid &&
           (readAt == null || lastAt.isAfter(readAt));
+      final studentName = (row['student_name'] as String? ?? '').trim();
+      final hostName = (dorm['host_name'] as String? ?? '').trim();
       out.add(ChatSummary(
         conversationId: row['id'] as String,
         dormName: dorm['name'] as String? ?? '',
         peerName: owner
-            ? (row['student_name'] as String? ?? 'Student')
-            : (dorm['host_name'] as String? ?? 'Dorm Owner'),
+            ? (studentName.isNotEmpty ? studentName : 'Student')
+            : (hostName.isNotEmpty ? hostName : 'Dorm Owner'),
         preview: last['body'] as String,
         lastAt: lastAt,
         unread: unread,

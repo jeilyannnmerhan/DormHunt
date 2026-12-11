@@ -36,7 +36,12 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   bool _loadingDorms = AppRepository.isCloud;
   String? _dormsError;
   List<ChatSummary> _cloudChats = [];
-  String _greetName = 'Jeily Ann';
+  String _greetName = AppRepository.isCloud
+      ? AppRepository.greetingName(
+          name: CloudRepository.userName,
+          email: CloudRepository.userEmail,
+        )
+      : 'Jeily Ann';
 
   @override
   void initState() {
@@ -51,8 +56,12 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     if (!AppRepository.isCloud) return;
     final profile = await AppRepository.getProfile(false);
     if (!mounted) return;
-    final first = (profile['name'] ?? '').trim().split(' ').first;
-    if (first.isNotEmpty) setState(() => _greetName = first);
+    setState(() {
+      _greetName = AppRepository.greetingName(
+        name: profile['name'],
+        email: profile['email'],
+      );
+    });
   }
 
   Future<void> _loadCloudChats() async {
@@ -163,6 +172,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
         builder: (_) => StudentProfileScreen(savedCount: _savedDormNames.length),
       ),
     );
+    _loadGreeting();
     if (showSaved == true) {
       setState(() {
         _tab = 0;
@@ -205,11 +215,13 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                     }),
                     _menuItem(Icons.event_note_outlined, 'Reservations', () {
                       Navigator.of(context).pop();
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const ReservationsScreen(owner: false),
-                        ),
-                      );
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => const ReservationsScreen(owner: false),
+                            ),
+                          )
+                          .then((_) => _loadCustomDorms());
                     }),
                     _menuItem(Icons.settings, 'Settings', () {
                       Navigator.of(context).pop();
@@ -647,8 +659,8 @@ class StudentProfileScreen extends StatefulWidget {
 
 class _StudentProfileScreenState extends State<StudentProfileScreen> {
   // Cloud mode shows the real account; the demo names are local-only.
-  String _name = AppRepository.isCloud ? '' : 'Jeily Ann Merhan';
-  String _email = AppRepository.isCloud ? '' : 'jeilyann@gmail.com';
+  String _name = AppRepository.isCloud ? (CloudRepository.userName ?? '') : 'Jeily Ann Merhan';
+  String _email = AppRepository.isCloud ? (CloudRepository.userEmail ?? '') : 'jeilyann@gmail.com';
   String _mobile = AppRepository.isCloud ? '' : '0912 - 345 - 6789';
 
   @override
@@ -772,7 +784,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     child: CircleAvatar(
                       radius: 30 * s,
                       backgroundColor: Colors.white,
-                      child: Text(_initials(_name),
+                      child: Text(
+                          AppRepository.initialsFor(name: _name, email: _email),
                           style: bodyStyle(22 * s,
                               color: AppColors.blue, weight: FontWeight.w900)),
                     ),
@@ -784,7 +797,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
-                          child: Text(_name.isEmpty ? 'Add your name' : _name,
+                          child: Text(
+                              () {
+                                final display = AppRepository.displayName(
+                                    name: _name, email: _email);
+                                return display.isEmpty ? 'Add your name' : display;
+                              }(),
                               style:
                                   bodyStyle(20 * s, weight: FontWeight.w900)),
                         ),
@@ -922,7 +940,14 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
   final TextEditingController _ctrl = TextEditingController();
   final List<String> _messages = [];
   final List<bool> _mine = []; // cloud mode only: who sent each message
+  final List<String> _times = [];
   StreamSubscription<List<ChatMessage>>? _sub;
+
+  static const _quickReplies = [
+    'Is it available for viewing?',
+    'Is submeter available?',
+    'I like to inquire.',
+  ];
 
   bool get _cloud => widget.conversationId != null && AppRepository.isCloud;
 
@@ -948,6 +973,9 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
           _mine
             ..clear()
             ..addAll(msgs.map((m) => m.senderId == me));
+          _times
+            ..clear()
+            ..addAll(msgs.map((m) => CloudRepository.formatTime(m.createdAt)));
         });
       },
       onError: (_) {
@@ -981,8 +1009,8 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
     super.dispose();
   }
 
-  Future<void> _send() async {
-    final text = _ctrl.text.trim();
+  Future<void> _send([String? preset]) async {
+    final text = (preset ?? _ctrl.text).trim();
     if (text.isEmpty) return;
     if (text.length > 1000) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -990,21 +1018,24 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
       return;
     }
     if (_cloud) {
-      _ctrl.clear();
+      if (preset == null) _ctrl.clear();
       try {
         // The realtime stream delivers the new message back to us.
         await CloudRepository.sendMessage(widget.conversationId!, text);
-      } catch (_) {
+      } catch (e) {
         if (!mounted) return;
-        _ctrl.text = text;
+        if (preset == null) _ctrl.text = text;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Message not sent. Try again.')),
+          SnackBar(content: Text('Message not sent. ${CloudRepository.describe(e)}')),
         );
       }
       return;
     }
-    setState(() => _messages.add(text));
-    _ctrl.clear();
+    setState(() {
+      _messages.add(text);
+      _times.add(CloudRepository.formatTime(DateTime.now()));
+    });
+    if (preset == null) _ctrl.clear();
     await AppRepository.setChat(widget.peerName, _messages);
   }
 
@@ -1052,29 +1083,79 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                   final mine = _cloud
                       ? (i < _mine.length && _mine[i])
                       : i.isOdd;
+                  final time = i < _times.length ? _times[i] : '';
                   return Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: EdgeInsets.only(bottom: 10 * s),
-                      padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 9 * s),
-                      constraints: BoxConstraints(maxWidth: 240 * s),
-                      decoration: BoxDecoration(
-                        color: mine ? AppColors.blue : AppColors.fieldFill,
-                        borderRadius: BorderRadius.circular(12 * s),
-                        border: Border.all(
-                            color: mine ? AppColors.blue : const Color(0xFFB8D1F7),
-                            width: 1.4),
-                      ),
-                      child: Text(
-                        _messages[i],
-                        style: bodyStyle(15 * s,
-                            color: mine ? Colors.white : AppColors.ink,
-                            weight: FontWeight.w800),
-                      ),
+                    child: Column(
+                      crossAxisAlignment: mine
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: [
+                        if (time.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.only(bottom: 3 * s),
+                            child: Text(
+                              time,
+                              style: bodyStyle(10.5 * s,
+                                  color: Colors.black54,
+                                  weight: FontWeight.w700),
+                            ),
+                          ),
+                        Container(
+                          margin: EdgeInsets.only(bottom: 10 * s),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 14 * s, vertical: 9 * s),
+                          constraints: BoxConstraints(maxWidth: 240 * s),
+                          decoration: BoxDecoration(
+                            color: mine ? AppColors.blue : AppColors.fieldFill,
+                            borderRadius: BorderRadius.circular(12 * s),
+                            border: Border.all(
+                                color: mine
+                                    ? AppColors.blue
+                                    : const Color(0xFFB8D1F7),
+                                width: 1.4),
+                          ),
+                          child: Text(
+                            _messages[i],
+                            style: bodyStyle(15 * s,
+                                color: mine ? Colors.white : AppColors.ink,
+                                weight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 },
                 itemCount: _messages.length,
+              ),
+            ),
+            SizedBox(
+              height: 36 * s,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: 12 * s),
+                itemCount: _quickReplies.length,
+                separatorBuilder: (_, __) => SizedBox(width: 8 * s),
+                itemBuilder: (_, idx) {
+                  final label = _quickReplies[idx];
+                  final highlight = idx == 1;
+                  return ActionChip(
+                    label: Text(
+                      label,
+                      style: bodyStyle(11.5 * s,
+                          color: AppColors.ink, weight: FontWeight.w700),
+                    ),
+                    backgroundColor:
+                        highlight ? AppColors.yellow : AppColors.fieldFill,
+                    side: BorderSide(
+                      color: highlight
+                          ? AppColors.yellow
+                          : const Color(0xFF9EC0F8),
+                    ),
+                    shape: const StadiumBorder(),
+                    onPressed: () => _send(label),
+                  );
+                },
               ),
             ),
             Padding(
@@ -1368,12 +1449,4 @@ class _EmptyState extends StatelessWidget {
       ),
     );
   }
-}
-
-String _initials(String name) {
-  final parts =
-      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-  if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first[0].toUpperCase();
-  return (parts.first[0] + parts.last[0]).toUpperCase();
 }
