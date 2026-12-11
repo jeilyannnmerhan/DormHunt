@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
+import '../utils/validators.dart';
+import '../services/cloud_repository.dart';
 import '../theme.dart';
+import '../widgets/dorm_image.dart';
+import '../utils/dispose_later.dart';
+import 'reservations_screen.dart';
 import 'dorm_detail_screen.dart';
 import 'settings_screen.dart';
 
@@ -21,23 +28,64 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   String _room = 'Room Type';
 
   final Set<String> _savedDormNames = {};
-  final List<Dorm> _customDorms = [];
+  // All browsable dorms (cloud rows, or on-device + bundled samples).
+  // Cloud mode starts empty: showing the bundled samples first made fake
+  // listings flash on screen before the real ones loaded.
+  final List<Dorm> _customDorms =
+      AppRepository.isCloud ? <Dorm>[] : [...sampleDorms];
+  bool _loadingDorms = AppRepository.isCloud;
+  String? _dormsError;
+  List<ChatSummary> _cloudChats = [];
+  String _greetName = 'Jeily Ann';
 
   @override
   void initState() {
     super.initState();
     _loadSavedDorms();
     _loadCustomDorms();
+    _loadGreeting();
+    _loadCloudChats();
+  }
+
+  Future<void> _loadGreeting() async {
+    if (!AppRepository.isCloud) return;
+    final profile = await AppRepository.getProfile(false);
+    if (!mounted) return;
+    final first = (profile['name'] ?? '').trim().split(' ').first;
+    if (first.isNotEmpty) setState(() => _greetName = first);
+  }
+
+  Future<void> _loadCloudChats() async {
+    if (!AppRepository.isCloud) return;
+    try {
+      final chats = await CloudRepository.conversations(owner: false);
+      if (!mounted) return;
+      setState(() => _cloudChats = chats);
+    } catch (_) {}
   }
 
   Future<void> _loadCustomDorms() async {
-    final dorms = await AppRepository.getProperties();
-    if (!mounted) return;
-    setState(() {
-      _customDorms
-        ..clear()
-        ..addAll(dorms);
-    });
+    try {
+      final dorms = await AppRepository.getAllDorms();
+      if (!mounted) return;
+      setState(() {
+        _loadingDorms = false;
+        _dormsError = null;
+        _customDorms
+          ..clear()
+          ..addAll(dorms);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingDorms = false;
+        _dormsError = CloudRepository.describe(e);
+      });
+    }
+  }
+
+  Future<void> _refreshExplore() async {
+    await Future.wait([_loadCustomDorms(), _loadSavedDorms()]);
   }
 
   Future<void> _loadSavedDorms() async {
@@ -71,10 +119,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   List<Dorm> get _results {
     final q = _query.trim().toLowerCase();
-    final allDorms = <Dorm>[..._customDorms, ...sampleDorms];
-    return allDorms.where((d) {
+    return _customDorms.where((d) {
       final text = '${d.name} ${d.address}'.toLowerCase();
-      final isSaved = _savedDormNames.contains(d.name);
+      final isSaved = _savedDormNames.contains(d.key);
       return (_savedOnly ? isSaved : true) &&
           (q.isEmpty || text.contains(q)) &&
           _matchesPrice(d) &&
@@ -83,13 +130,30 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   }
 
   Future<void> _toggleSave(Dorm dorm) async {
+    final nowSaved = !_savedDormNames.contains(dorm.key);
     setState(() {
-      if (_savedDormNames.contains(dorm.name)) {
-        _savedDormNames.remove(dorm.name);
+      if (nowSaved) {
+        _savedDormNames.add(dorm.key);
       } else {
-        _savedDormNames.add(dorm.name);
+        _savedDormNames.remove(dorm.key);
       }
     });
+    if (AppRepository.isCloud && dorm.id.isNotEmpty) {
+      final error = await AppRepository.setDormSaved(dorm.id, nowSaved);
+      if (error != null && mounted) {
+        // Roll back the optimistic change.
+        setState(() {
+          if (nowSaved) {
+            _savedDormNames.remove(dorm.key);
+          } else {
+            _savedDormNames.add(dorm.key);
+          }
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error)));
+      }
+      return;
+    }
     await AppRepository.setSavedDorms(_savedDormNames.toList());
   }
 
@@ -119,7 +183,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             child: Material(
               borderRadius: BorderRadius.circular(18),
               child: Container(
-                width: 180,
+                width: 200,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -138,6 +202,14 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                     _menuItem(Icons.person, 'Profile', () {
                       Navigator.of(context).pop();
                       _openProfile();
+                    }),
+                    _menuItem(Icons.event_note_outlined, 'Reservations', () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const ReservationsScreen(owner: false),
+                        ),
+                      );
                     }),
                     _menuItem(Icons.settings, 'Settings', () {
                       Navigator.of(context).pop();
@@ -226,7 +298,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                             ],
                           ),
                           SizedBox(height: 4 * s),
-                          Text('Hi, Jeily Ann',
+                          Text('Hi, $_greetName',
                               style: headlineStyle(34 * s,
                                   color: Colors.white,
                                   weight: FontWeight.w700)),
@@ -307,7 +379,21 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             ),
           SizedBox(height: 10 * s),
           Expanded(
-            child: results.isEmpty
+            child: _loadingDorms
+                ? const Center(child: CircularProgressIndicator())
+                : _dormsError != null && _customDorms.isEmpty
+                ? _EmptyState(
+                    s: s,
+                    icon: Icons.wifi_off_rounded,
+                    title: 'Couldn\'t load dorms',
+                    subtitle: _dormsError!,
+                    actionLabel: 'Try again',
+                    onAction: () {
+                      setState(() => _loadingDorms = true);
+                      _loadCustomDorms();
+                    },
+                  )
+                : results.isEmpty
                 ? _EmptyState(
                     s: s,
                     icon: _savedOnly ? Icons.favorite_border : Icons.search_off,
@@ -322,23 +408,35 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                         ? () => setState(() => _savedOnly = false)
                         : null,
                   )
-                : ListView.separated(
+                : RefreshIndicator(
+                    onRefresh: _refreshExplore,
+                    child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(14 * s, 10 * s, 14 * s, 100 * s),
                     itemBuilder: (_, i) {
                       final dorm = results[i];
-                      final isSaved = _savedDormNames.contains(dorm.name);
+                      final isSaved = _savedDormNames.contains(dorm.key);
                       return _StudentDormCard(
                         s: s,
                         dorm: dorm,
                         saved: isSaved,
                         onSave: () => _toggleSave(dorm),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => DormDetailScreen(dorm: dorm)),
-                        ),
+                        onTap: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => DormDetailScreen(dorm: dorm)),
+                          );
+                          // Slots may have changed (reservations, owner edits).
+                          if (mounted && AppRepository.isCloud) {
+                            _loadCustomDorms();
+                            _loadCloudChats();
+                          }
+                        },
                       );
                     },
                     separatorBuilder: (_, __) => SizedBox(height: 14 * s),
                     itemCount: results.length,
+                  ),
                   ),
           ),
         ],
@@ -347,10 +445,14 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   }
 
   Widget _messagesBody(double s) {
-    const chats = [
-      _ChatPreview('EV', 'Edmar Visto', 'Pwede po bang mag visit ma...', '9:37 AM'),
-      _ChatPreview('DO', 'Dorm Owner', 'Thank you for your interest in...', ''),
-    ];
+    final List<_ChatPreview> chats = AppRepository.isCloud
+        ? _cloudChats
+            .map((c) => _ChatPreview(c.initials, c.peerName, c.preview, c.timeLabel))
+            .toList()
+        : const [
+            _ChatPreview('EV', 'Edmar Visto', 'Pwede po bang mag visit ma...', '9:37 AM'),
+            _ChatPreview('DO', 'Dorm Owner', 'Thank you for your interest in...', ''),
+          ];
 
     return SafeArea(
       child: Column(
@@ -382,7 +484,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                           style: bodyStyle(13 * s,
                               color: Colors.white, weight: FontWeight.w800)),
                       SizedBox(height: 2 * s),
-                      Text('Hi, Jeily Ann',
+                      Text('Hi, $_greetName',
                           style: headlineStyle(34 * s,
                               color: Colors.white, weight: FontWeight.w700)),
                       SizedBox(height: 2 * s),
@@ -412,12 +514,22 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                     itemBuilder: (_, i) => _MessageCard(
                       s: s,
                       data: chats[i],
-                      onTap: () {
-                        Navigator.of(context).push(
+                      onTap: () async {
+                        // Capture now: the list can reload while chatting.
+                        final cloudChat =
+                            AppRepository.isCloud && i < _cloudChats.length
+                                ? _cloudChats[i]
+                                : null;
+                        await Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => StudentChatScreen(peerName: chats[i].name),
+                            builder: (_) => StudentChatScreen(
+                              peerName: chats[i].name,
+                              conversationId: cloudChat?.conversationId,
+                              subtitle: cloudChat?.dormName,
+                            ),
                           ),
                         );
+                        _loadCloudChats();
                       },
                     ),
                     separatorBuilder: (_, __) => SizedBox(height: 12 * s),
@@ -498,7 +610,10 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     final selected = _tab == index;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _tab = index),
+        onTap: () {
+          setState(() => _tab = index);
+          if (index == 1) _loadCloudChats();
+        },
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 10 * s),
           child: Column(
@@ -531,9 +646,10 @@ class StudentProfileScreen extends StatefulWidget {
 }
 
 class _StudentProfileScreenState extends State<StudentProfileScreen> {
-  String _name = 'Jeily Ann Merhan';
-  String _email = 'jeilyann@gmail.com';
-  String _mobile = '0912 - 345 - 6789';
+  // Cloud mode shows the real account; the demo names are local-only.
+  String _name = AppRepository.isCloud ? '' : 'Jeily Ann Merhan';
+  String _email = AppRepository.isCloud ? '' : 'jeilyann@gmail.com';
+  String _mobile = AppRepository.isCloud ? '' : '0912 - 345 - 6789';
 
   @override
   void initState() {
@@ -545,9 +661,9 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     final profile = await AppRepository.getProfile(false);
     if (!mounted) return;
     setState(() {
-      _name = profile['name']!;
-      _email = profile['email']!;
-      _mobile = profile['mobile']!;
+      _name = profile['name'] ?? '';
+      _email = profile['email'] ?? '';
+      _mobile = profile['mobile'] ?? '';
     });
   }
 
@@ -565,7 +681,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             children: [
               TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
               TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-              TextField(controller: mobileController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number')),
+              TextField(controller: mobileController, keyboardType: TextInputType.phone, inputFormatters: Validators.phoneFormatters, decoration: const InputDecoration(labelText: 'Mobile Number')),
             ],
           ),
         ),
@@ -575,23 +691,34 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         ],
       ),
     );
-    if (result == true) {
-      await AppRepository.setProfile(
+    final problem = result == true
+        ? Validators.profileProblem(
+            email: emailController.text, mobile: mobileController.text)
+        : null;
+    if (problem != null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(problem)));
+      }
+    } else if (result == true) {
+      final message = await AppRepository.setProfile(
         false,
         name: nameController.text.trim().isEmpty ? _name : nameController.text.trim(),
         email: emailController.text.trim().isEmpty ? _email : emailController.text.trim(),
         mobile: mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim(),
       );
       if (!mounted) return;
+      if (message != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
       setState(() {
         _name = nameController.text.trim().isEmpty ? _name : nameController.text.trim();
         _email = emailController.text.trim().isEmpty ? _email : emailController.text.trim();
         _mobile = mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim();
       });
     }
-    nameController.dispose();
-    emailController.dispose();
-    mobileController.dispose();
+    disposeLater([nameController, emailController, mobileController]);
   }
 
   @override
@@ -645,7 +772,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     child: CircleAvatar(
                       radius: 30 * s,
                       backgroundColor: Colors.white,
-                      child: Text('JA',
+                      child: Text(_initials(_name),
                           style: bodyStyle(22 * s,
                               color: AppColors.blue, weight: FontWeight.w900)),
                     ),
@@ -653,8 +780,19 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   SizedBox(height: 10 * s),
                   InkWell(
                     onTap: () => _editProfile(s),
-                    child: Text(_name,
-                        style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(_name.isEmpty ? 'Add your name' : _name,
+                              style:
+                                  bodyStyle(20 * s, weight: FontWeight.w900)),
+                        ),
+                        SizedBox(width: 6 * s),
+                        Icon(Icons.edit_outlined,
+                            size: 18 * s, color: AppColors.blue),
+                      ],
+                    ),
                   ),
                   SizedBox(height: 6 * s),
                   Container(
@@ -701,7 +839,9 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                               children: [
                                 Text('Saved Dormitories',
                                     style: bodyStyle(16 * s, weight: FontWeight.w900)),
-                                Text('${widget.savedCount} saved Dormitory',
+                                Text(
+                                    '${widget.savedCount} saved '
+                                    '${widget.savedCount == 1 ? 'Dormitory' : 'Dormitories'}',
                                     style: bodyStyle(14 * s,
                                         color: Colors.black54, weight: FontWeight.w700)),
                               ],
@@ -760,7 +900,19 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
 class StudentChatScreen extends StatefulWidget {
   final String peerName;
-  const StudentChatScreen({super.key, required this.peerName});
+
+  /// Supabase conversation id. When null the chat is the local demo chat.
+  final String? conversationId;
+
+  /// Line under the name (the dorm). Defaults to the demo text.
+  final String? subtitle;
+
+  const StudentChatScreen({
+    super.key,
+    required this.peerName,
+    this.conversationId,
+    this.subtitle,
+  });
 
   @override
   State<StudentChatScreen> createState() => _StudentChatScreenState();
@@ -769,11 +921,47 @@ class StudentChatScreen extends StatefulWidget {
 class _StudentChatScreenState extends State<StudentChatScreen> {
   final TextEditingController _ctrl = TextEditingController();
   final List<String> _messages = [];
+  final List<bool> _mine = []; // cloud mode only: who sent each message
+  StreamSubscription<List<ChatMessage>>? _sub;
+
+  bool get _cloud => widget.conversationId != null && AppRepository.isCloud;
 
   @override
   void initState() {
     super.initState();
-    _loadMessages();
+    if (_cloud) {
+      _startCloudChat();
+    } else {
+      _loadMessages();
+    }
+  }
+
+  void _startCloudChat() {
+    final me = CloudRepository.userId;
+    _sub = CloudRepository.watchMessages(widget.conversationId!).listen(
+      (msgs) {
+        if (!mounted) return;
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(msgs.map((m) => m.body));
+          _mine
+            ..clear()
+            ..addAll(msgs.map((m) => m.senderId == me));
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Lost connection to chat. Reconnecting...')),
+        );
+        // The realtime channel does not recover by itself after an error.
+        _sub?.cancel();
+        Future<void>.delayed(const Duration(seconds: 3), () {
+          if (mounted) _startCloudChat();
+        });
+      },
+    );
   }
 
   Future<void> _loadMessages() async {
@@ -788,6 +976,7 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
 
   @override
   void dispose() {
+    _sub?.cancel();
     _ctrl.dispose();
     super.dispose();
   }
@@ -795,6 +984,25 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
   Future<void> _send() async {
     final text = _ctrl.text.trim();
     if (text.isEmpty) return;
+    if (text.length > 1000) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Messages can be up to 1000 characters.')));
+      return;
+    }
+    if (_cloud) {
+      _ctrl.clear();
+      try {
+        // The realtime stream delivers the new message back to us.
+        await CloudRepository.sendMessage(widget.conversationId!, text);
+      } catch (_) {
+        if (!mounted) return;
+        _ctrl.text = text;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Message not sent. Try again.')),
+        );
+      }
+      return;
+    }
     setState(() => _messages.add(text));
     _ctrl.clear();
     await AppRepository.setChat(widget.peerName, _messages);
@@ -825,7 +1033,7 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                         Text(widget.peerName,
                             style: bodyStyle(18 * s,
                                 color: Colors.white, weight: FontWeight.w900)),
-                        Text('Mars Street | Happy House Dorm',
+                        Text(widget.subtitle ?? 'Mars Street | Happy House Dorm',
                             style: bodyStyle(12 * s,
                                 color: Colors.white70, weight: FontWeight.w700)),
                       ],
@@ -835,10 +1043,15 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
               ),
             ),
             Expanded(
+              // reverse: newest message stays in view at the bottom.
               child: ListView.builder(
+                reverse: true,
                 padding: EdgeInsets.fromLTRB(14 * s, 14 * s, 14 * s, 8 * s),
-                itemBuilder: (_, i) {
-                  final mine = i.isOdd;
+                itemBuilder: (_, j) {
+                  final i = _messages.length - 1 - j;
+                  final mine = _cloud
+                      ? (i < _mine.length && _mine[i])
+                      : i.isOdd;
                   return Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                     child: Container(
@@ -871,6 +1084,8 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _ctrl,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
                         hintText: 'Message...',
                         hintStyle: bodyStyle(14 * s,
@@ -947,11 +1162,10 @@ class _StudentDormCard extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10 * s),
-              child: Image.asset(
-                dorm.image ?? 'assets/images/dorm1.jpg',
+              child: DormImage(
+                dorm.image,
                 width: 92 * s,
                 height: 92 * s,
-                fit: BoxFit.cover,
               ),
             ),
             SizedBox(width: 12 * s),
@@ -989,12 +1203,22 @@ class _StudentDormCard extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerRight,
                     child: Container(
-                      width: 120 * s,
+                      constraints: BoxConstraints(minWidth: 120 * s),
                       height: 40 * s,
+                      padding: EdgeInsets.symmetric(horizontal: 12 * s),
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: AppColors.yellow,
                         borderRadius: BorderRadius.circular(18 * s),
                         border: Border.all(color: AppColors.line, width: 1.8),
+                      ),
+                      // This box used to be empty: the price never showed.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '₱${formatPeso(dorm.price)} /mo',
+                          style: bodyStyle(15 * s, weight: FontWeight.w900),
+                        ),
                       ),
                     ),
                   ),
@@ -1144,4 +1368,12 @@ class _EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+String _initials(String name) {
+  final parts =
+      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first[0].toUpperCase();
+  return (parts.first[0] + parts.last[0]).toUpperCase();
 }

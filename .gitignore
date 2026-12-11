@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local Supabase keys (pass with --dart-define-from-file=env.json)
+env.json
+
+# Output of run_checks.bat / local backups
+flutter_check_log.txt
+_backup_before_fixes/

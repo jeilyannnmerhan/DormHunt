@@ -1,0 +1,639 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../services/app_repository.dart';
+import '../services/supabase_config.dart';
+import '../theme.dart';
+import '../utils/validators.dart';
+import 'login_screen.dart';
+
+// ---------------------------------------------------------------------------
+// Shared pieces for the sign-in style pages, so they match the login screen.
+// ---------------------------------------------------------------------------
+
+class _AuthPage extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+  final bool showBack;
+
+  const _AuthPage({
+    required this.title,
+    required this.subtitle,
+    required this.children,
+    this.showBack = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.darkBlue,
+        elevation: 0,
+        automaticallyImplyLeading: showBack,
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(24 * s, 0, 24 * s, 32 * s),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(Icons.home_rounded, size: 44 * s, color: AppColors.navy),
+                  Center(
+                    child: RichText(
+                      text: TextSpan(
+                        style: GoogleFonts.fredoka(
+                          fontSize: 34 * s,
+                          fontWeight: FontWeight.w700,
+                          height: 1,
+                        ),
+                        children: const [
+                          TextSpan(
+                              text: 'Dorm',
+                              style: TextStyle(color: AppColors.blue)),
+                          TextSpan(
+                              text: 'Hunt',
+                              style: TextStyle(color: AppColors.yellow)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 28 * s),
+                  Text(title,
+                      style: headlineStyle(28 * s, weight: FontWeight.w700)),
+                  SizedBox(height: 8 * s),
+                  Text(subtitle,
+                      style: bodyStyle(15 * s,
+                          color: Colors.black54, weight: FontWeight.w700)),
+                  SizedBox(height: 22 * s),
+                  ...children,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+InputDecoration _fieldDecoration(
+  double s, {
+  required String hint,
+  IconData? icon,
+  String? errorText,
+  Widget? suffix,
+}) {
+  OutlineInputBorder border(Color color, [double width = 1.8]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16 * s),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: bodyStyle(15 * s, color: Colors.black38, weight: FontWeight.w700),
+    errorText: errorText,
+    errorMaxLines: 3,
+    prefixIcon: icon == null ? null : Icon(icon, color: AppColors.darkBlue),
+    suffixIcon: suffix,
+    filled: true,
+    fillColor: AppColors.fieldFill,
+    contentPadding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
+    border: border(const Color(0xFF4B5563)),
+    enabledBorder: border(const Color(0xFF4B5563)),
+    focusedBorder: border(AppColors.blue, 2),
+    errorBorder: border(AppColors.red),
+    focusedErrorBorder: border(AppColors.red, 2),
+  );
+}
+
+class _Label extends StatelessWidget {
+  final String text;
+  const _Label(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: 6 * s),
+      child: Text(text, style: bodyStyle(16 * s, weight: FontWeight.w900)),
+    );
+  }
+}
+
+class _PrimaryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+  const _PrimaryButton(
+      {required this.label, required this.onPressed, this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return SizedBox(
+      height: 54 * s,
+      child: ElevatedButton(
+        onPressed: busy ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.red,
+          disabledBackgroundColor: AppColors.red,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28 * s),
+            side: const BorderSide(color: AppColors.line, width: 2),
+          ),
+        ),
+        child: busy
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                    strokeWidth: 3, color: Colors.white),
+              )
+            : Text(label,
+                style: bodyStyle(18 * s,
+                    color: Colors.white, weight: FontWeight.w900)),
+      ),
+    );
+  }
+}
+
+class _ErrorBox extends StatelessWidget {
+  final String message;
+  const _ErrorBox(this.message);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Container(
+      margin: EdgeInsets.only(bottom: 14 * s),
+      padding: EdgeInsets.all(12 * s),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFEEEE),
+        borderRadius: BorderRadius.circular(12 * s),
+        border: Border.all(color: const Color(0xFFFF8C8C), width: 1.4),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, color: AppColors.red, size: 20 * s),
+          SizedBox(width: 8 * s),
+          Expanded(
+            child: Text(message,
+                style: bodyStyle(14 * s,
+                    color: AppColors.red, weight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BigIcon extends StatelessWidget {
+  final IconData icon;
+  const _BigIcon(this.icon);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Center(
+      child: Container(
+        width: 84 * s,
+        height: 84 * s,
+        decoration: const BoxDecoration(
+          color: AppColors.fieldFill,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: 44 * s, color: AppColors.blue),
+      ),
+    );
+  }
+}
+
+Widget _passwordEye(bool hidden, VoidCallback onTap) => IconButton(
+      tooltip: hidden ? 'Show password' : 'Hide password',
+      onPressed: onTap,
+      icon: Icon(
+        hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+        color: AppColors.darkBlue,
+      ),
+    );
+
+// ---------------------------------------------------------------------------
+// Step 1: "Forgot password?" -> enter email -> "Check your email".
+// ---------------------------------------------------------------------------
+
+/// Pops with a message for the login screen when the password was changed
+/// (demo mode), or null.
+class ForgotPasswordScreen extends StatefulWidget {
+  final String initialEmail;
+  final String role; // 'student' or 'owner' (demo mode only)
+
+  const ForgotPasswordScreen({
+    super.key,
+    this.initialEmail = '',
+    this.role = 'student',
+  });
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  static const _resendSeconds = 60;
+
+  late final TextEditingController _email =
+      TextEditingController(text: widget.initialEmail);
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+
+  bool _busy = false;
+  bool _sent = false;
+  bool _hidePassword = true;
+  String? _emailError;
+  String? _passwordError;
+  String? _confirmError;
+  String? _error;
+  int _cooldown = 0;
+  Timer? _timer;
+
+  bool get _cloud => AppRepository.isCloud;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _email.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  void _startCooldown() {
+    _timer?.cancel();
+    _cooldown = _resendSeconds;
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      setState(() => _cooldown--);
+      if (_cooldown <= 0) t.cancel();
+    });
+  }
+
+  Future<void> _sendLink({bool resend = false}) async {
+    final problem = Validators.email(_email.text);
+    setState(() {
+      _emailError = problem;
+      _error = null;
+    });
+    if (problem != null) return;
+
+    setState(() => _busy = true);
+    final error = await AppRepository.sendPasswordReset(_email.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (error == null) {
+        _sent = true;
+      } else {
+        _error = error;
+      }
+    });
+    if (error == null) {
+      _startCooldown();
+      if (resend) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('We sent you another email.')));
+      }
+    } else if (resend) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  /// Demo mode has no email, so the password is reset right here.
+  Future<void> _resetOnDevice() async {
+    final e = Validators.email(_email.text);
+    final p = Validators.password(_password.text);
+    final c = Validators.confirmPassword(_password.text, _confirm.text);
+    setState(() {
+      _emailError = e;
+      _passwordError = p;
+      _confirmError = c;
+      _error = null;
+    });
+    if (e != null || p != null || c != null) return;
+
+    setState(() => _busy = true);
+    final updated = await AppRepository.resetLocalPassword(
+      role: widget.role,
+      email: _email.text,
+      newPassword: _password.text,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!updated) {
+      setState(() => _error =
+          'No ${widget.role == 'owner' ? 'Dorm Owner' : 'Student'} account '
+              'with that email on this device.');
+      return;
+    }
+    Navigator.of(context)
+        .pop('Password updated. Sign in with your new password.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_cloud && _sent) return _sentView(context);
+    final s = scaleOf(context);
+    return _AuthPage(
+      title: 'Forgot your password?',
+      subtitle: _cloud
+          ? 'Enter the email you signed up with and we\'ll send you a link '
+              'to reset your password.'
+          : 'Demo mode: set a new password for an account on this device.',
+      children: [
+        if (_error != null) _ErrorBox(_error!),
+        const _Label('Email'),
+        TextField(
+          controller: _email,
+          enabled: !_busy,
+          autofocus: widget.initialEmail.isEmpty,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          textInputAction:
+              _cloud ? TextInputAction.send : TextInputAction.next,
+          onSubmitted: _cloud ? (_) => _sendLink() : null,
+          decoration: _fieldDecoration(s,
+              hint: 'you@example.com',
+              icon: Icons.mail_outline,
+              errorText: _emailError),
+        ),
+        if (!_cloud) ...[
+          SizedBox(height: 14 * s),
+          const _Label('New password'),
+          TextField(
+            controller: _password,
+            enabled: !_busy,
+            obscureText: _hidePassword,
+            textInputAction: TextInputAction.next,
+            decoration: _fieldDecoration(s,
+                hint: 'At least 6 characters',
+                icon: Icons.lock_outline,
+                errorText: _passwordError,
+                suffix: _passwordEye(_hidePassword,
+                    () => setState(() => _hidePassword = !_hidePassword))),
+          ),
+          SizedBox(height: 14 * s),
+          const _Label('Confirm new password'),
+          TextField(
+            controller: _confirm,
+            enabled: !_busy,
+            obscureText: _hidePassword,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _resetOnDevice(),
+            decoration: _fieldDecoration(s,
+                hint: 'Type it again',
+                icon: Icons.lock_outline,
+                errorText: _confirmError),
+          ),
+        ],
+        SizedBox(height: 22 * s),
+        _PrimaryButton(
+          label: _cloud ? 'Send reset link' : 'Reset password',
+          busy: _busy,
+          onPressed: _cloud ? _sendLink : _resetOnDevice,
+        ),
+        SizedBox(height: 10 * s),
+        Center(
+          child: TextButton.icon(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back, size: 18, color: AppColors.blue),
+            label: Text('Back to sign in',
+                style: bodyStyle(14 * s,
+                    color: AppColors.blue, weight: FontWeight.w900)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sentView(BuildContext context) {
+    final s = scaleOf(context);
+    final minutes = _cooldown ~/ 60;
+    final seconds = (_cooldown % 60).toString().padLeft(2, '0');
+    return _AuthPage(
+      title: 'Check your email',
+      subtitle: 'Follow the link in the email to choose a new password.',
+      children: [
+        const _BigIcon(Icons.mark_email_read_outlined),
+        SizedBox(height: 18 * s),
+        Text.rich(
+          TextSpan(
+            style: bodyStyle(15 * s, weight: FontWeight.w700),
+            children: [
+              const TextSpan(
+                  text: 'If an account exists for '),
+              TextSpan(
+                  text: _email.text.trim(),
+                  style: bodyStyle(15 * s,
+                      color: AppColors.blue, weight: FontWeight.w900)),
+              const TextSpan(
+                  text: ', you\'ll get an email with a reset link in a '
+                      'minute or two.'),
+            ],
+          ),
+          textAlign: TextAlign.center,
+        ),
+        SizedBox(height: 10 * s),
+        Text(
+          'Didn\'t get it? Check your spam or junk folder.',
+          textAlign: TextAlign.center,
+          style:
+              bodyStyle(13.5 * s, color: Colors.black54, weight: FontWeight.w700),
+        ),
+        SizedBox(height: 24 * s),
+        _PrimaryButton(
+          label: 'Back to sign in',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        SizedBox(height: 8 * s),
+        Center(
+          child: TextButton(
+            onPressed: _busy || _cooldown > 0
+                ? null
+                : () => _sendLink(resend: true),
+            child: Text(
+              _cooldown > 0
+                  ? 'Resend email in $minutes:$seconds'
+                  : 'Resend email',
+              style: bodyStyle(14 * s,
+                  color: _cooldown > 0 ? Colors.black38 : AppColors.blue,
+                  weight: FontWeight.w900),
+            ),
+          ),
+        ),
+        Center(
+          child: TextButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                      _sent = false;
+                      _error = null;
+                    }),
+            child: Text('Use a different email',
+                style: bodyStyle(14 * s,
+                    color: AppColors.red, weight: FontWeight.w900)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Step 2: the link from the email opens the app here.
+// ---------------------------------------------------------------------------
+
+class ResetPasswordScreen extends StatefulWidget {
+  const ResetPasswordScreen({super.key});
+
+  @override
+  State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
+}
+
+class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _hide = true;
+  bool _busy = false;
+  bool _done = false;
+  String? _passwordError;
+  String? _confirmError;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final p = Validators.password(_password.text);
+    final c = Validators.confirmPassword(_password.text, _confirm.text);
+    setState(() {
+      _passwordError = p;
+      _confirmError = c;
+      _error = null;
+    });
+    if (p != null || c != null) return;
+
+    setState(() => _busy = true);
+    final error = await AppRepository.updatePassword(_password.text);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+      return;
+    }
+    // End the one-time recovery session so they sign in normally.
+    await AppRepository.setActiveRole(null);
+    SupabaseConfig.passwordRecovery = false;
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = true;
+    });
+  }
+
+  Future<void> _toSignIn() async {
+    final navigator = Navigator.of(context);
+    if (!_done) {
+      // Cancelled: don't leave them signed in with the recovery link.
+      await AppRepository.setActiveRole(null);
+      SupabaseConfig.passwordRecovery = false;
+    }
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    if (_done) {
+      return _AuthPage(
+        showBack: false,
+        title: 'Password updated',
+        subtitle: 'You can now sign in with your new password.',
+        children: [
+          const _BigIcon(Icons.check_circle_outline),
+          SizedBox(height: 24 * s),
+          _PrimaryButton(label: 'Go to sign in', onPressed: _toSignIn),
+        ],
+      );
+    }
+    return _AuthPage(
+      showBack: false,
+      title: 'Set a new password',
+      subtitle: 'Choose a new password for your DormHunt account.',
+      children: [
+        if (_error != null) _ErrorBox(_error!),
+        const _Label('New password'),
+        TextField(
+          controller: _password,
+          enabled: !_busy,
+          autofocus: true,
+          obscureText: _hide,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.next,
+          decoration: _fieldDecoration(s,
+              hint: 'At least 6 characters',
+              icon: Icons.lock_outline,
+              errorText: _passwordError,
+              suffix: _passwordEye(_hide, () => setState(() => _hide = !_hide))),
+        ),
+        SizedBox(height: 14 * s),
+        const _Label('Confirm new password'),
+        TextField(
+          controller: _confirm,
+          enabled: !_busy,
+          obscureText: _hide,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _save(),
+          decoration: _fieldDecoration(s,
+              hint: 'Type it again',
+              icon: Icons.lock_outline,
+              errorText: _confirmError),
+        ),
+        SizedBox(height: 22 * s),
+        _PrimaryButton(label: 'Update password', busy: _busy, onPressed: _save),
+        SizedBox(height: 10 * s),
+        Center(
+          child: TextButton(
+            onPressed: _busy ? null : _toSignIn,
+            child: Text('Cancel',
+                style: bodyStyle(14 * s,
+                    color: AppColors.blue, weight: FontWeight.w900)),
+          ),
+        ),
+      ],
+    );
+  }
+}

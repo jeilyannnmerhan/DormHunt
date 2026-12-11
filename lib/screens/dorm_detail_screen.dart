@@ -2,16 +2,69 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../models/dorm.dart';
+import '../services/app_repository.dart';
+import '../services/cloud_repository.dart';
 import '../theme.dart';
+import '../widgets/dorm_image.dart';
+import 'student_shell_screen.dart' show StudentChatScreen;
 
 class DormDetailScreen extends StatelessWidget {
   final Dorm dorm;
   const DormDetailScreen({super.key, required this.dorm});
 
-  void _message(BuildContext context) {
-    Navigator.of(context).push(
+  Future<void> _message(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Real chat needs a Supabase dorm that has an owner account.
+    if (AppRepository.isCloud && dorm.id.isNotEmpty && dorm.ownerId.isNotEmpty) {
+      try {
+        final conversationId = await CloudRepository.conversationFor(dorm);
+        await navigator.push(
+          MaterialPageRoute(
+            builder: (_) => StudentChatScreen(
+              peerName: dorm.hostName,
+              conversationId: conversationId,
+              subtitle: dorm.name,
+            ),
+          ),
+        );
+      } catch (e) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not open chat. ${CloudRepository.describe(e)}')),
+        );
+      }
+      return;
+    }
+
+    // Demo listings (no owner account) and local mode keep the old screen.
+    await navigator.push(
       MaterialPageRoute(builder: (_) => ChatScreen(dorm: dorm)),
     );
+  }
+
+  Future<void> _reserve(BuildContext context, Room room) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final request = await showModalBottomSheet<_ReserveRequest>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _ReserveSheet(dorm: dorm, room: room),
+    );
+    if (request == null) return;
+    final problem = await AppRepository.reserveRoom(
+      dorm: dorm,
+      room: room,
+      moveInDate: request.moveInDate,
+      note: request.note,
+    );
+    messenger.showSnackBar(SnackBar(
+      content: Text(problem ??
+          'Request sent. Track it under Reservations in the menu.'),
+    ));
   }
 
   @override
@@ -53,7 +106,10 @@ class DormDetailScreen extends StatelessWidget {
                             SizedBox(height: 16 * s),
                             _Inclusions(dorm: dorm, s: s),
                             SizedBox(height: 16 * s),
-                            _Availability(dorm: dorm, s: s),
+                            _Availability(
+                                dorm: dorm,
+                                s: s,
+                                onReserve: (room) => _reserve(context, room)),
                             SizedBox(height: 16 * s),
                             _MapPlaceholder(dorm: dorm, s: s),
                           ],
@@ -194,22 +250,33 @@ class DormDetailScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 14),
-                            // ROW 2: location panel  |  availability panel (aligned)
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    flex: 11,
-                                    child: _LocationPanel(dorm: dorm, s: t),
+                            // ROW 2: location panel  |  availability panel.
+                            // No IntrinsicHeight here: FlutterMap can't report
+                            // an intrinsic size and the whole page failed to
+                            // lay out on wide screens (web / desktop).
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 11,
+                                  child: _LocationPanel(
+                                    dorm: dorm,
+                                    s: t,
+                                    mapHeight: (90.0 +
+                                            dorm.rooms.length * 62.0 * t)
+                                        .clamp(220.0, 520.0),
                                   ),
-                                  const SizedBox(width: 44),
-                                  Expanded(
-                                    flex: 10,
-                                    child: _Availability(dorm: dorm, s: t),
-                                  ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 44),
+                                Expanded(
+                                  flex: 10,
+                                  child: _Availability(
+                                      dorm: dorm,
+                                      s: t,
+                                      onReserve: (room) =>
+                                          _reserve(context, room)),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 30),
                             _MessageButton(
@@ -271,14 +338,7 @@ class _Hero extends StatelessWidget {
         ),
       ],
     );
-    final photo = dorm.image != null
-        ? Image.asset(
-            dorm.image!,
-            fit: BoxFit.cover,
-            width: double.infinity,
-            errorBuilder: (_, __, ___) => _noPhoto(),
-          )
-        : _noPhoto();
+    final photo = DormImage(dorm.image, width: double.infinity);
     if (fill) {
       return Stack(
         children: [
@@ -327,12 +387,6 @@ class _Hero extends StatelessWidget {
     );
   }
 
-  Widget _noPhoto() => Container(
-        color: AppColors.fieldFill,
-        child: const Center(
-            child: Icon(Icons.home_work_outlined,
-                size: 48, color: AppColors.darkBlue)),
-      );
 }
 
 class _Pill extends StatelessWidget {
@@ -415,15 +469,7 @@ class _TitleRow extends StatelessWidget {
   }
 }
 
-String _fmt(int n) {
-  final str = n.toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < str.length; i++) {
-    if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
-    buf.write(str[i]);
-  }
-  return buf.toString();
-}
+String _fmt(int n) => formatPeso(n);
 
 class _HostCard extends StatelessWidget {
   final Dorm dorm;
@@ -564,7 +610,8 @@ class _Inclusions extends StatelessWidget {
 class _Availability extends StatelessWidget {
   final Dorm dorm;
   final double s;
-  const _Availability({required this.dorm, required this.s});
+  final ValueChanged<Room>? onReserve;
+  const _Availability({required this.dorm, required this.s, this.onReserve});
 
   @override
   Widget build(BuildContext context) {
@@ -585,7 +632,12 @@ class _Availability extends StatelessWidget {
               child: Text('No rooms listed yet.',
                   style: TextStyle(fontSize: 13 * s)),
             ),
-          for (final room in dorm.rooms) _RoomRow(room: room, s: s),
+          for (final room in dorm.rooms)
+            _RoomRow(
+              room: room,
+              s: s,
+              onReserve: onReserve == null ? null : () => onReserve!(room),
+            ),
         ],
       ),
     );
@@ -595,7 +647,13 @@ class _Availability extends StatelessWidget {
 class _RoomRow extends StatelessWidget {
   final Room room;
   final double s;
-  const _RoomRow({required this.room, required this.s});
+  final VoidCallback? onReserve;
+  const _RoomRow({required this.room, required this.s, this.onReserve});
+
+  bool get _canReserve =>
+      onReserve != null &&
+      room.status != RoomStatus.full &&
+      room.availableSlots > 0;
 
   @override
   Widget build(BuildContext context) {
@@ -632,7 +690,165 @@ class _RoomRow extends StatelessWidget {
             ),
           ),
           SizedBox(width: 8 * s),
-          _StatusBadge(room: room, s: s),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _StatusBadge(room: room, s: s),
+              if (_canReserve) ...[
+                SizedBox(height: 6 * s),
+                SizedBox(
+                  height: 28 * s,
+                  child: TextButton(
+                    onPressed: onReserve,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.blue,
+                      padding: EdgeInsets.symmetric(horizontal: 10 * s),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      'Reserve',
+                      style: TextStyle(
+                        fontSize: 12.5 * s,
+                        fontWeight: FontWeight.w800,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppColors.blue,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Reserve sheet =================
+
+class _ReserveRequest {
+  final DateTime? moveInDate;
+  final String note;
+  const _ReserveRequest(this.moveInDate, this.note);
+}
+
+class _ReserveSheet extends StatefulWidget {
+  final Dorm dorm;
+  final Room room;
+  const _ReserveSheet({required this.dorm, required this.room});
+
+  @override
+  State<_ReserveSheet> createState() => _ReserveSheetState();
+}
+
+class _ReserveSheetState extends State<_ReserveSheet> {
+  final _note = TextEditingController();
+  DateTime? _moveIn;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _moveIn ?? today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      helpText: 'Preferred move-in date',
+    );
+    if (picked != null) setState(() => _moveIn = picked);
+  }
+
+  String _dateLabel(DateTime d) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${months[d.month - 1]} ${d.day}, ${d.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    final room = widget.room;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20 * s,
+        right: 20 * s,
+        top: 18 * s,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20 * s,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Reserve ${room.name}',
+              style: headlineStyle(22 * s, color: AppColors.darkBlue)),
+          SizedBox(height: 4 * s),
+          Text(
+            '${widget.dorm.name}  |  ${room.capacityLabel}  |  ₱${_fmt(room.price)} / month',
+            style: TextStyle(fontSize: 13 * s, color: AppColors.slate),
+          ),
+          SizedBox(height: 16 * s),
+          OutlinedButton.icon(
+            onPressed: _pickDate,
+            icon: const Icon(Icons.calendar_today_outlined, size: 18),
+            label: Text(_moveIn == null
+                ? 'Add a move-in date (optional)'
+                : 'Move-in: ${_dateLabel(_moveIn!)}'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.blue,
+              side: const BorderSide(color: AppColors.darkBlue, width: 1.5),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
+            ),
+          ),
+          SizedBox(height: 12 * s),
+          TextField(
+            controller: _note,
+            maxLength: 500,
+            maxLines: 3,
+            minLines: 2,
+            decoration: InputDecoration(
+              hintText: 'Message to the owner (optional)',
+              filled: true,
+              fillColor: AppColors.fieldFill,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.darkBlue, width: 1.5),
+              ),
+            ),
+          ),
+          SizedBox(height: 4 * s),
+          Text(
+            'The owner confirms or declines your request. Your slot is held once it\'s approved.',
+            style: TextStyle(fontSize: 12 * s, color: Colors.black54),
+          ),
+          SizedBox(height: 14 * s),
+          SizedBox(
+            width: double.infinity,
+            height: 50 * s,
+            child: ElevatedButton(
+              onPressed: () => Navigator.of(context)
+                  .pop(_ReserveRequest(_moveIn, _note.text.trim())),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.red,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: const StadiumBorder(),
+              ),
+              child: Text('Send reservation request',
+                  style: TextStyle(fontSize: 16 * s, fontWeight: FontWeight.w600)),
+            ),
+          ),
         ],
       ),
     );
@@ -751,7 +967,9 @@ class _MapFill extends StatelessWidget {
 class _LocationPanel extends StatelessWidget {
   final Dorm dorm;
   final double s;
-  const _LocationPanel({required this.dorm, required this.s});
+  final double mapHeight;
+  const _LocationPanel(
+      {required this.dorm, required this.s, required this.mapHeight});
 
   @override
   Widget build(BuildContext context) {
@@ -762,7 +980,7 @@ class _LocationPanel extends StatelessWidget {
           padding: EdgeInsets.only(top: 1.5 + 12 * s, bottom: 10 * s),
           child: _SectionTitle('Dorm Location', s),
         ),
-        Expanded(child: _MapFill(dorm: dorm)),
+        SizedBox(height: mapHeight, child: _MapFill(dorm: dorm)),
       ],
     );
   }
@@ -851,8 +1069,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       padding: EdgeInsets.all(12 * s),
                       decoration: _panel(),
                       child: Text(
-                        'Say hi to ${widget.dorm.hostName} about '
-                        '${widget.dorm.name}. Messaging will be connected soon.',
+                        AppRepository.isCloud
+                            ? '${widget.dorm.name} is a demo listing without an '
+                                'owner account yet, so messages can\'t be delivered.'
+                            : 'Say hi to ${widget.dorm.hostName} about '
+                                '${widget.dorm.name}. Messaging will be connected soon.',
                         style: TextStyle(fontSize: 13 * s),
                       ),
                     ),

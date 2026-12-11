@@ -1,6 +1,7 @@
 enum RoomStatus { available, limited, full }
 
 class Room {
+  final String id; // Supabase row id ('' for local/demo rooms)
   final String name;
   final String capacityLabel; // e.g. "4 pax Bedspace", "Solo Room"
   final int price;
@@ -9,6 +10,7 @@ class Room {
   final RoomStatus status;
 
   const Room({
+    this.id = '',
     required this.name,
     required this.capacityLabel,
     required this.price,
@@ -18,6 +20,7 @@ class Room {
   });
 
   Room copyWith({
+    String? id,
     String? name,
     String? capacityLabel,
     int? price,
@@ -26,6 +29,7 @@ class Room {
     RoomStatus? status,
   }) {
     return Room(
+      id: id ?? this.id,
       name: name ?? this.name,
       capacityLabel: capacityLabel ?? this.capacityLabel,
       price: price ?? this.price,
@@ -36,6 +40,7 @@ class Room {
   }
 
   Map<String, dynamic> toJson() => {
+        'id': id,
         'name': name,
         'capacityLabel': capacityLabel,
         'price': price,
@@ -46,6 +51,7 @@ class Room {
 
   factory Room.fromJson(Map<String, dynamic> json) {
     return Room(
+      id: json['id'] as String? ?? '',
       name: json['name'] as String,
       capacityLabel: json['capacityLabel'] as String,
       price: json['price'] as int,
@@ -58,6 +64,33 @@ class Room {
     );
   }
 
+  /// Builds a Room from a Supabase `rooms` row (snake_case columns).
+  factory Room.fromRow(Map<String, dynamic> row) {
+    return Room(
+      id: row['id'] as String,
+      name: row['name'] as String,
+      capacityLabel: row['capacity_label'] as String,
+      price: (row['price'] as num).toInt(),
+      availableSlots: (row['available_slots'] as num).toInt(),
+      totalSlots: (row['total_slots'] as num).toInt(),
+      status: RoomStatus.values.firstWhere(
+        (value) => value.name == row['status'],
+        orElse: () => RoomStatus.available,
+      ),
+    );
+  }
+
+  /// Column map for inserting/updating a Supabase `rooms` row.
+  Map<String, dynamic> toRow(String dormId) => {
+        'dorm_id': dormId,
+        'name': name,
+        'capacity_label': capacityLabel,
+        'price': price,
+        'available_slots': availableSlots,
+        'total_slots': totalSlots,
+        'status': status.name,
+      };
+
   String get badgeLabel {
     if (status == RoomStatus.full) return 'Full';
     return totalSlots > 1 ? '$availableSlots/$totalSlots Available' : 'Available';
@@ -65,6 +98,8 @@ class Room {
 }
 
 class Dorm {
+  final String id; // Supabase row id ('' for local/demo dorms)
+  final String ownerId; // Supabase owner profile id ('' if none)
   final String name;
   final String address;
   final int price; // pesos per month
@@ -80,6 +115,8 @@ class Dorm {
   final double longitude;
 
   const Dorm({
+    this.id = '',
+    this.ownerId = '',
     required this.name,
     required this.address,
     required this.price,
@@ -95,7 +132,12 @@ class Dorm {
     this.longitude = 121.0515,
   });
 
+  /// Stable key for saved lists etc. Falls back to the name for local dorms.
+  String get key => id.isNotEmpty ? id : name;
+
   Dorm copyWith({
+    String? id,
+    String? ownerId,
     String? name,
     String? address,
     int? price,
@@ -111,6 +153,8 @@ class Dorm {
     double? longitude,
   }) {
     return Dorm(
+      id: id ?? this.id,
+      ownerId: ownerId ?? this.ownerId,
       name: name ?? this.name,
       address: address ?? this.address,
       price: price ?? this.price,
@@ -128,6 +172,8 @@ class Dorm {
   }
 
   Map<String, dynamic> toJson() => {
+        'id': id,
+        'ownerId': ownerId,
         'name': name,
         'address': address,
         'price': price,
@@ -145,6 +191,8 @@ class Dorm {
 
   factory Dorm.fromJson(Map<String, dynamic> json) {
     return Dorm(
+      id: json['id'] as String? ?? '',
+      ownerId: json['ownerId'] as String? ?? '',
       name: json['name'] as String,
       address: json['address'] as String,
       price: json['price'] as int,
@@ -163,6 +211,51 @@ class Dorm {
       longitude: (json['longitude'] as num?)?.toDouble() ?? 121.0515,
     );
   }
+}
+
+extension DormSupabase on Dorm {
+  /// Column map for inserting/updating a Supabase `dorms` row.
+  Map<String, dynamic> toRow(String ownerId) => {
+        'owner_id': ownerId,
+        'name': name,
+        'address': address,
+        'price': price,
+        'room_type': roomType,
+        'image': image,
+        'description': description,
+        'host_name': hostName,
+        'is_verified_host': isVerifiedHost,
+        'inclusions': inclusions,
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+}
+
+/// Builds a Dorm from a Supabase `dorms` row. Pass `rooms:(*)` in the select
+/// so `row['rooms']` is a list of room rows.
+Dorm dormFromRow(Map<String, dynamic> row) {
+  final rooms = ((row['rooms'] as List<dynamic>?) ?? const [])
+      .map((r) => Room.fromRow(Map<String, dynamic>.from(r as Map)))
+      .toList()
+    ..sort((a, b) => a.name.compareTo(b.name));
+  return Dorm(
+    id: row['id'] as String,
+    ownerId: row['owner_id'] as String? ?? '',
+    name: row['name'] as String,
+    address: row['address'] as String,
+    price: (row['price'] as num).toInt(),
+    roomType: row['room_type'] as String,
+    image: row['image'] as String?,
+    description: row['description'] as String? ?? '',
+    slotsAvailable: rooms.fold<int>(0, (sum, r) => sum + r.availableSlots),
+    hostName: row['host_name'] as String? ?? 'Dorm Owner',
+    isVerifiedHost: row['is_verified_host'] as bool? ?? false,
+    inclusions:
+        ((row['inclusions'] as List<dynamic>?) ?? const []).cast<String>(),
+    rooms: rooms,
+    latitude: (row['latitude'] as num?)?.toDouble() ?? 13.7586,
+    longitude: (row['longitude'] as num?)?.toDouble() ?? 121.0515,
+  );
 }
 
 const sampleDorms = <Dorm>[
