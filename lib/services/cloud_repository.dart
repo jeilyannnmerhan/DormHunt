@@ -266,6 +266,32 @@ class CloudRepository {
     }
   }
 
+  /// Checks the code from the password-reset email. On success Supabase
+  /// opens a short recovery session, so [updatePassword] can set the new
+  /// password next. Returns an error message or null.
+  static Future<String?> verifyRecoveryCode(String email, String code) async {
+    try {
+      await _db.auth.verifyOTP(
+        email: email.trim(),
+        token: code.trim(),
+        type: OtpType.recovery,
+      );
+      return null;
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      if (m.contains('expired') ||
+          m.contains('invalid') ||
+          m.contains('otp') ||
+          m.contains('token')) {
+        return 'That code is wrong or has expired. Check the newest email, '
+            'or send a new code.';
+      }
+      return friendlyAuthError(e.message);
+    } catch (_) {
+      return _networkError;
+    }
+  }
+
   // ------------------------------------------------------------- profile
 
   static Future<Map<String, dynamic>?> _fetchProfile(String uid) {
@@ -463,6 +489,20 @@ class CloudRepository {
   }
 
   // ---------------------------------------------------------------- chat
+
+  /// Reads the dorm's current owner id straight from the database.
+  /// Sample dorms start with no owner and are handed to the first Dorm
+  /// Owner account (see `supabase/schema.sql`), so a list loaded earlier
+  /// can be out of date. Returns '' when the dorm still has no owner.
+  static Future<String> currentOwnerId(String dormId) async {
+    if (dormId.isEmpty) return '';
+    final row = await _db
+        .from('dorms')
+        .select('owner_id')
+        .eq('id', dormId)
+        .maybeSingle();
+    return row?['owner_id'] as String? ?? '';
+  }
 
   /// Finds or creates the student's conversation with a dorm's owner.
   static Future<String> conversationFor(Dorm dorm) async {

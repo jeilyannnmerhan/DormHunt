@@ -19,11 +19,19 @@ class _AuthPage extends StatelessWidget {
   final List<Widget> children;
   final bool showBack;
 
+  /// 1 = email, 2 = check email, 3 = new password. Shows the progress bar.
+  final int? step;
+
+  /// Round icon above the title.
+  final IconData? icon;
+
   const _AuthPage({
     required this.title,
     required this.subtitle,
     required this.children,
     this.showBack = true,
+    this.step,
+    this.icon,
   });
 
   @override
@@ -33,12 +41,24 @@ class _AuthPage extends StatelessWidget {
     final pageColor = wide ? context.pal.card : context.pal.bg;
 
     final heading = <Widget>[
-      Text(title, style: headlineStyle(28 * s, weight: FontWeight.w700)),
+      if (step != null) ...[
+        _StepBar(step: step!),
+        SizedBox(height: 22 * s),
+      ],
+      if (icon != null) ...[
+        _BigIcon(icon!),
+        SizedBox(height: 16 * s),
+      ],
+      Text(title,
+          textAlign: TextAlign.center,
+          style: headlineStyle(28 * s,
+              color: context.pal.ink, weight: FontWeight.w700)),
       SizedBox(height: 8 * s),
       Text(subtitle,
+          textAlign: TextAlign.center,
           style: bodyStyle(15 * s,
               color: context.pal.muted, weight: FontWeight.w700)),
-      SizedBox(height: 22 * s),
+      SizedBox(height: 24 * s),
     ];
 
     return Scaffold(
@@ -57,17 +77,17 @@ class _AuthPage extends StatelessWidget {
             child: ConstrainedBox(
               // Phones keep the narrow column. On wide screens the form sits
               // in a card on the light page background, like the login screen.
-              constraints: BoxConstraints(maxWidth: wide ? 540 : 440),
+              constraints: BoxConstraints(maxWidth: wide ? 480 : 440),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Icon(Icons.home_rounded,
-                      size: (wide ? 52 : 44) * s, color: context.pal.navy),
+                      size: (wide ? 44 : 38) * s, color: context.pal.navy),
                   Center(
                     child: RichText(
                       text: TextSpan(
                         style: GoogleFonts.fredoka(
-                          fontSize: (wide ? 42 : 34) * s,
+                          fontSize: (wide ? 36 : 30) * s,
                           fontWeight: FontWeight.w700,
                           height: 1,
                         ),
@@ -138,8 +158,8 @@ InputDecoration _fieldDecoration(
     filled: true,
     fillColor: context.pal.fieldFill,
     contentPadding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
-    border: border(const Color(0xFF4B5563)),
-    enabledBorder: border(const Color(0xFF4B5563)),
+    border: border(context.pal.line),
+    enabledBorder: border(context.pal.line),
     focusedBorder: border(context.pal.accent, 2),
     errorBorder: border(AppColors.red),
     focusedErrorBorder: border(AppColors.red, 2),
@@ -250,6 +270,90 @@ class _BigIcon extends StatelessWidget {
   }
 }
 
+/// "Email -> Check email -> New password" progress bar, like most apps use.
+class _StepBar extends StatelessWidget {
+  final int step;
+  const _StepBar({required this.step});
+
+  static const _labels = ['Email', 'Check email', 'New password'];
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < _labels.length; i++) ...[
+              if (i > 0) SizedBox(width: 6 * s),
+              Expanded(
+                child: Container(
+                  height: 5 * s,
+                  decoration: BoxDecoration(
+                    color: i < step ? context.pal.accent : context.pal.divider,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        SizedBox(height: 8 * s),
+        Row(
+          children: [
+            for (var i = 0; i < _labels.length; i++)
+              Expanded(
+                child: Text(
+                  _labels[i],
+                  textAlign: i == 0
+                      ? TextAlign.left
+                      : i == _labels.length - 1
+                          ? TextAlign.right
+                          : TextAlign.center,
+                  style: bodyStyle(12 * s,
+                      color: i + 1 == step
+                          ? context.pal.accent
+                          : i < step
+                              ? context.pal.soft
+                              : context.pal.hint,
+                      weight:
+                          i + 1 == step ? FontWeight.w900 : FontWeight.w700),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One line of the password checklist (turns green when met).
+class _Rule extends StatelessWidget {
+  final String text;
+  final bool ok;
+  const _Rule(this.text, this.ok);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    final color = ok ? const Color(0xFF16A34A) : context.pal.hint;
+    return Padding(
+      padding: EdgeInsets.only(top: 4 * s),
+      child: Row(
+        children: [
+          Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
+              size: 16 * s, color: color),
+          SizedBox(width: 6 * s),
+          Text(text,
+              style: bodyStyle(13 * s,
+                  color: ok ? color : context.pal.muted,
+                  weight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+}
+
 Widget _passwordEye(BuildContext context, bool hidden, VoidCallback onTap) =>
     IconButton(
       tooltip: hidden ? 'Show password' : 'Hide password',
@@ -261,7 +365,7 @@ Widget _passwordEye(BuildContext context, bool hidden, VoidCallback onTap) =>
     );
 
 // ---------------------------------------------------------------------------
-// Step 1: "Forgot password?" -> enter email -> "Check your email".
+// Steps 1-2: "Forgot password?" -> enter email -> "Check your email".
 // ---------------------------------------------------------------------------
 
 /// Pops with a message for the login screen when the password was changed
@@ -389,10 +493,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (_cloud && _sent) return _sentView(context);
     final s = scaleOf(context);
     return _AuthPage(
+      step: _cloud ? 1 : null,
+      icon: Icons.lock_reset_rounded,
       title: 'Forgot your password?',
       subtitle: _cloud
-          ? 'Enter the email you signed up with and we\'ll send you a link '
-              'to reset your password.'
+          ? 'No worries. Enter the email you signed up with and we\'ll '
+              'send you a link to reset it.'
           : 'Demo mode: set a new password for an account on this device.',
       children: [
         if (_error != null) _ErrorBox(_error!),
@@ -464,69 +570,88 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final s = scaleOf(context);
     final minutes = _cooldown ~/ 60;
     final seconds = (_cooldown % 60).toString().padLeft(2, '0');
-    return _AuthPage(
-      title: 'Check your email',
-      subtitle: 'Follow the link in the email to choose a new password.',
-      children: [
-        const _BigIcon(Icons.mark_email_read_outlined),
-        SizedBox(height: 18 * s),
-        Text.rich(
-          TextSpan(
-            style: bodyStyle(15 * s, weight: FontWeight.w700),
+    Widget tip(IconData icon, String text) => Padding(
+          padding: EdgeInsets.only(bottom: 10 * s),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const TextSpan(
-                  text: 'If an account exists for '),
-              TextSpan(
-                  text: _email.text.trim(),
-                  style: bodyStyle(15 * s,
-                      color: context.pal.accent, weight: FontWeight.w900)),
-              const TextSpan(
-                  text: ', you\'ll get an email with a reset link in a '
-                      'minute or two.'),
+              Icon(icon, size: 20 * s, color: context.pal.accent),
+              SizedBox(width: 10 * s),
+              Expanded(
+                child: Text(text,
+                    style: bodyStyle(14 * s,
+                        color: context.pal.soft, weight: FontWeight.w700)),
+              ),
             ],
           ),
-          textAlign: TextAlign.center,
+        );
+    return _AuthPage(
+      step: 2,
+      icon: Icons.mark_email_read_outlined,
+      title: 'Check your email',
+      subtitle: 'We sent a password reset link to ${_email.text.trim()}.',
+      children: [
+        if (_error != null) _ErrorBox(_error!),
+        Container(
+          padding: EdgeInsets.fromLTRB(14 * s, 14 * s, 14 * s, 4 * s),
+          decoration: BoxDecoration(
+            color: context.pal.fieldFill,
+            borderRadius: BorderRadius.circular(14 * s),
+          ),
+          child: Column(
+            children: [
+              tip(Icons.looks_one_outlined, 'Open the newest email from DormHunt.'),
+              tip(Icons.looks_two_outlined,
+                  'Click "Reset password". DormHunt opens on the Change '
+                  'password page (in a new tab, so you can close this one).'),
+              tip(Icons.looks_3_outlined,
+                  'Enter your new password, then sign in with it.'),
+            ],
+          ),
         ),
-        SizedBox(height: 10 * s),
-        Text(
-          'Didn\'t get it? Check your spam or junk folder.',
-          textAlign: TextAlign.center,
-          style:
-              bodyStyle(13.5 * s, color: context.pal.muted, weight: FontWeight.w700),
-        ),
-        SizedBox(height: 24 * s),
+        SizedBox(height: 22 * s),
         _PrimaryButton(
           label: 'Back to sign in',
           onPressed: () => Navigator.of(context).pop(),
         ),
-        SizedBox(height: 8 * s),
-        Center(
-          child: TextButton(
-            onPressed: _busy || _cooldown > 0
-                ? null
-                : () => _sendLink(resend: true),
-            child: Text(
-              _cooldown > 0
-                  ? 'Resend email in $minutes:$seconds'
-                  : 'Resend email',
-              style: bodyStyle(14 * s,
-                  color: _cooldown > 0 ? context.pal.hint : context.pal.accent,
-                  weight: FontWeight.w900),
-            ),
-          ),
+        SizedBox(height: 12 * s),
+        Text(
+          'Didn\'t get it? Check your spam or junk folder, or wait a minute.',
+          textAlign: TextAlign.center,
+          style: bodyStyle(13 * s,
+              color: context.pal.muted, weight: FontWeight.w700),
         ),
-        Center(
-          child: TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                      _sent = false;
-                      _error = null;
-                    }),
-            child: Text('Use a different email',
+        SizedBox(height: 4 * s),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton(
+              onPressed: _busy || _cooldown > 0
+                  ? null
+                  : () => _sendLink(resend: true),
+              child: Text(
+                _cooldown > 0
+                    ? 'Resend email in $minutes:$seconds'
+                    : 'Resend email',
                 style: bodyStyle(14 * s,
-                    color: AppColors.red, weight: FontWeight.w900)),
-          ),
+                    color:
+                        _cooldown > 0 ? context.pal.hint : context.pal.accent,
+                    weight: FontWeight.w900),
+              ),
+            ),
+            Text('·', style: bodyStyle(14 * s, color: context.pal.hint)),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _sent = false;
+                        _error = null;
+                      }),
+              child: Text('Change email',
+                  style: bodyStyle(14 * s,
+                      color: AppColors.red, weight: FontWeight.w900)),
+            ),
+          ],
         ),
       ],
     );
@@ -534,7 +659,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 }
 
 // ---------------------------------------------------------------------------
-// Step 2: the link from the email opens the app here.
+// Step 3: the link from the email opens the app here.
 // ---------------------------------------------------------------------------
 
 class ResetPasswordScreen extends StatefulWidget {
@@ -584,6 +709,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     // End the one-time recovery session so they sign in normally.
     await AppRepository.setActiveRole(null);
     SupabaseConfig.passwordRecovery = false;
+    SupabaseConfig.recoveryHandledInApp = false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -597,6 +723,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       // Cancelled: don't leave them signed in with the recovery link.
       await AppRepository.setActiveRole(null);
       SupabaseConfig.passwordRecovery = false;
+      SupabaseConfig.recoveryHandledInApp = false;
     }
     navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -610,19 +737,23 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     if (_done) {
       return _AuthPage(
         showBack: false,
+        icon: Icons.check_circle_outline,
         title: 'Password updated',
-        subtitle: 'You can now sign in with your new password.',
+        subtitle: 'All set! Sign in with your new password.',
         children: [
-          const _BigIcon(Icons.check_circle_outline),
-          SizedBox(height: 24 * s),
+          SizedBox(height: 4 * s),
           _PrimaryButton(label: 'Go to sign in', onPressed: _toSignIn),
         ],
       );
     }
+    final pw = _password.text;
     return _AuthPage(
       showBack: false,
+      step: 3,
+      icon: Icons.password_rounded,
       title: 'Set a new password',
-      subtitle: 'Choose a new password for your DormHunt account.',
+      subtitle: 'Choose a new password for your DormHunt account. '
+          'You\'ll use it the next time you sign in.',
       children: [
         if (_error != null) _ErrorBox(_error!),
         const _Label('New password'),
@@ -633,6 +764,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           obscureText: _hide,
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.next,
+          onChanged: (_) => setState(() {}),
           decoration: _fieldDecoration(context, s,
               hint: 'At least 6 characters',
               icon: Icons.lock_outline,
@@ -648,11 +780,15 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _save(),
+          onChanged: (_) => setState(() {}),
           decoration: _fieldDecoration(context, s,
               hint: 'Type it again',
               icon: Icons.lock_outline,
               errorText: _confirmError),
         ),
+        SizedBox(height: 10 * s),
+        _Rule('At least 6 characters', pw.length >= 6),
+        _Rule('Passwords match', pw.isNotEmpty && pw == _confirm.text),
         SizedBox(height: 22 * s),
         _PrimaryButton(label: 'Update password', busy: _busy, onPressed: _save),
         SizedBox(height: 10 * s),

@@ -328,6 +328,10 @@ class AppRepository {
   static Future<String?> sendPasswordReset(String email) =>
       CloudRepository.sendPasswordReset(email);
 
+  /// Cloud: checks the 6-digit code from the reset email. Error or null.
+  static Future<String?> verifyRecoveryCode(String email, String code) =>
+      CloudRepository.verifyRecoveryCode(email, code);
+
   static Future<bool> resetLocalPassword({
     required String role,
     required String email,

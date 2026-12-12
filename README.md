@@ -60,7 +60,7 @@ flutter run -d chrome `
 - **"Confirm your email first"**: open the link from Supabase, or turn off **Confirm email** under Authentication > Providers > Email while developing.
 - **"The database tables are missing" / "out of date"**: re-run `supabase/schema.sql` (safe to re-run).
 - **Password reset on web**: start the app with `run_web.bat` (always `http://localhost:5000`) and add `http://localhost:5000/**` under Authentication > URL Configuration > Redirect URLs. Flow: *Forgot password?* → enter email → *Check your email* → the link opens the app on *Set a new password* → *Go to sign in*. Without the redirect URL, Supabase sends people to the project's Site URL instead.
-- **Messaging / Reserve doesn't work on the 3 demo dorms**: they have no owner account. Sign up as a Dorm Owner and add a property to test chat and reservations end to end.
+- **Messaging / Reserve doesn't work on the 3 demo dorms**: re-run `supabase/schema.sql`. The demo dorms are given to the first Dorm Owner account (or to the first owner who signs up later), and that owner receives the chats and reservation requests. To pick a different owner, see the *DEMO DORM OWNER* section in `schema.sql`.
 
 ## Known infrastructure limits (local demo mode)
 

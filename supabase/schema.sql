@@ -390,26 +390,32 @@ exception
     create publication supabase_realtime for table public.messages;
 end $$;
 
--- ============ OPTIONAL SEED: the 3 demo dorms (no owner) ============
+-- ============ OPTIONAL SEED: the 3 demo dorms ============
 -- Remove these if you want to start with an empty listing.
+-- is_demo marks the sample dorms, so re-running this script doesn't add
+-- them again after they've been given an owner (see DEMO DORM OWNER below).
+alter table public.dorms add column if not exists is_demo boolean not null default false;
+-- Older installs: the seeded dorms were the ones with no owner.
+update public.dorms set is_demo = true where owner_id is null and not is_demo;
+
 do $$
 declare d1 uuid; d2 uuid; d3 uuid;
 begin
-  if not exists (select 1 from public.dorms where owner_id is null) then
-    insert into public.dorms (name, address, price, room_type, image, description, host_name, is_verified_host, inclusions)
+  if not exists (select 1 from public.dorms where is_demo) then
+    insert into public.dorms (name, address, price, room_type, image, description, host_name, is_verified_host, inclusions, is_demo)
     values ('Happy House Dorm', 'Mars Street, Golden Country Homes (GCH)', 3200, 'Bedspace', 'assets/images/dorm1.jpg',
             'A quiet dorm a short walk from BatStateU Alangilan.', 'Edmar Visto', true,
-            array['Air conditioned Rooms','24/7 CCTV','A quiet Study Area','WIFI 150 Mbps'])
+            array['Air conditioned Rooms','24/7 CCTV','A quiet Study Area','WIFI 150 Mbps'], true)
     returning id into d1;
-    insert into public.dorms (name, address, price, room_type, image, description, host_name, is_verified_host, inclusions)
+    insert into public.dorms (name, address, price, room_type, image, description, host_name, is_verified_host, inclusions, is_demo)
     values ('Happy House Dorm', 'Mars Street, Golden Country Homes (GCH)', 2800, 'Shared', 'assets/images/dorm2.jpg',
             'Affordable shared rooms with a common kitchen.', 'Maria Santos', true,
-            array['Electric Fan','Shared Kitchen','WIFI 100 Mbps','Laundry Area'])
+            array['Electric Fan','Shared Kitchen','WIFI 100 Mbps','Laundry Area'], true)
     returning id into d2;
-    insert into public.dorms (name, address, price, room_type, image, description, host_name, is_verified_host, inclusions)
+    insert into public.dorms (name, address, price, room_type, image, description, host_name, is_verified_host, inclusions, is_demo)
     values ('Happy House Dorm', 'Mars Street, Golden Country Homes (GCH)', 4500, 'Single', 'assets/images/dorm3.jpg',
             'Private single rooms with your own comfort room.', 'Ramon Dela Cruz', false,
-            array['Air conditioned Rooms','Private Bathroom','24/7 CCTV','WIFI 200 Mbps'])
+            array['Air conditioned Rooms','Private Bathroom','24/7 CCTV','WIFI 200 Mbps'], true)
     returning id into d3;
 
     insert into public.rooms (dorm_id, name, capacity_label, price, total_slots, available_slots, status) values
@@ -422,6 +428,40 @@ begin
       (d3, 'Happy House - Room 302', 'Solo Room',      4800, 1, 1, 'available');
   end if;
 end $$;
+
+-- ============ DEMO DORM OWNER ============
+-- The 3 demo dorms need a real owner account, or students can't message or
+-- reserve them. They go to the first Dorm Owner account: right now if one
+-- exists, otherwise automatically when the first owner signs up. That owner
+-- gets the chats and reservation requests and can edit the 3 listings.
+-- To give them to a specific owner instead, run (with their email):
+--   update public.dorms set owner_id = (select id from public.profiles
+--     where email = 'owner@example.com' and role = 'owner') where is_demo;
+create or replace function public.adopt_demo_dorms()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if new.role = 'owner' then
+    update public.dorms set owner_id = new.id
+     where is_demo and owner_id is null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_owner_profile_created on public.profiles;
+create trigger on_owner_profile_created
+  after insert on public.profiles
+  for each row execute function public.adopt_demo_dorms();
+
+update public.dorms
+   set owner_id = (select p.id from public.profiles p
+                    where p.role = 'owner'
+                    order by p.created_at, p.id
+                    limit 1)
+ where is_demo and owner_id is null;
 
 -- ============ API PERMISSIONS ============
 -- Needed when "Grant API access to new tables automatically" was left off.

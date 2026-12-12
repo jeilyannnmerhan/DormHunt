@@ -31,6 +31,11 @@ class SupabaseConfig {
   /// one-time recovery session.
   static bool passwordRecovery = false;
 
+  /// True while the Forgot Password screen verifies an emailed code. The
+  /// screen opens "Set a new password" itself, so the app-wide recovery
+  /// listener in main.dart must not open a second copy.
+  static bool recoveryHandledInApp = false;
+
   /// True only when keys were provided AND Supabase.initialize succeeded.
   static bool get enabled => _initialized;
 

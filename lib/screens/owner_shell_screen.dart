@@ -2058,8 +2058,12 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
           TextFormField(
             controller: _roomNameCtrl,
             enabled: !_saving,
-            decoration:
-                _inputDeco(s, 'Defaults to "<Dorm Name> - Room 1"'),
+            decoration: _inputDeco(s, 'e.g. Room 101').copyWith(
+              helperText: 'Leave blank to use your dorm name + "Room 1".',
+              helperMaxLines: 2,
+              helperStyle: bodyStyle(12 * s,
+                  color: context.pal.muted, weight: FontWeight.w600),
+            ),
           ),
         ],
       );

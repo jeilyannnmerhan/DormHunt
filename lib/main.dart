@@ -9,6 +9,8 @@ import 'services/supabase_config.dart';
 import 'theme.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<ScaffoldMessengerState> appMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,11 +32,13 @@ class _DormHuntAppState extends State<DormHuntApp> {
   @override
   void initState() {
     super.initState();
+    _showLinkErrorIfAny();
     if (SupabaseConfig.enabled) {
       // A password-reset link opens the app with a recovery session.
       // Show the "Set a new password" page right away.
       _authSub = SupabaseConfig.client.auth.onAuthStateChange.listen((data) {
-        if (data.event == AuthChangeEvent.passwordRecovery) {
+        if (data.event == AuthChangeEvent.passwordRecovery &&
+            !SupabaseConfig.recoveryHandledInApp) {
           // Flag first, so the login screen doesn't open the app with the
           // one-time recovery session while this page is loading.
           SupabaseConfig.passwordRecovery = true;
@@ -46,6 +50,37 @@ class _DormHuntAppState extends State<DormHuntApp> {
         }
       }, onError: (_) {});
     }
+  }
+
+  /// A reset link that expired or was already used comes back as
+  /// `?error=...&error_code=otp_expired` (or in the # part). Tell the user
+  /// instead of silently opening the app.
+  void _showLinkErrorIfAny() {
+    final params = <String, String>{...Uri.base.queryParameters};
+    try {
+      final fragment = Uri.base.fragment;
+      if (fragment.contains('=')) params.addAll(Uri.splitQueryString(fragment));
+    } catch (_) {}
+    if (!params.containsKey('error') && !params.containsKey('error_code')) {
+      return;
+    }
+    final code = params['error_code'] ?? params['error'] ?? '';
+    final message = code.contains('expired') || code.contains('otp')
+        ? 'This password reset link has expired or was already used. '
+            'Go to Forgot password? and request a new one, then open the '
+            'newest email and click its link once.'
+        : (params['error_description'] ?? 'This link could not be used.');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // A SnackBar on the app-wide messenger stays visible while the app
+      // moves from the login screen to the home screen.
+      appMessengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 12),
+          action: SnackBarAction(label: 'OK', onPressed: () {}),
+        ),
+      );
+    });
   }
 
   @override
@@ -71,6 +106,7 @@ class _DormHuntAppState extends State<DormHuntApp> {
       builder: (context, mode, _) => MaterialApp(
         title: 'DormHunt',
         navigatorKey: appNavigatorKey,
+        scaffoldMessengerKey: appMessengerKey,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         darkTheme: buildDarkTheme(),

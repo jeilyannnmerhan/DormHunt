@@ -414,11 +414,11 @@ class _LoginScreenState extends State<LoginScreen> {
       contentPadding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16 * s),
-        borderSide: const BorderSide(color: Color(0xFF4B5563), width: 1.8),
+        borderSide: BorderSide(color: context.pal.line, width: 1.8),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16 * s),
-        borderSide: const BorderSide(color: Color(0xFF4B5563), width: 1.8),
+        borderSide: BorderSide(color: context.pal.line, width: 1.8),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16 * s),

@@ -219,7 +219,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                 width: 200,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.pal.surface,
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: const [
                     BoxShadow(
@@ -273,9 +273,11 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.blue),
+            Icon(icon, color: context.pal.accent),
             const SizedBox(width: 10),
-            Text(title, style: bodyStyle(24 / 1.6, weight: FontWeight.w800)),
+            Text(title,
+                style: bodyStyle(24 / 1.6,
+                    color: context.pal.ink, weight: FontWeight.w800)),
           ],
         ),
       ),
@@ -412,9 +414,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                 padding: EdgeInsets.symmetric(
                     horizontal: 14 * s, vertical: 10 * s),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.pal.surface,
                   borderRadius: BorderRadius.circular(16 * s),
-                  border: Border.all(color: const Color(0xFF91BDF6), width: 2),
+                  border: Border.all(color: context.pal.outline, width: 2),
                   boxShadow: const [
                     BoxShadow(
                       color: Color(0x14000000),
@@ -431,7 +433,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                       child: Text(
                         'Showing Saved Dormitories (${_savedDormNames.length})',
                         style: bodyStyle(14 * s,
-                            color: AppColors.blue, weight: FontWeight.w900),
+                            color: context.pal.accent, weight: FontWeight.w900),
                       ),
                     ),
                     TextButton(
@@ -481,35 +483,71 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
               onNotification: _handleExploreScroll,
               child: RefreshIndicator(
                 onRefresh: _refreshExplore,
-                child: ListView.separated(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                      16 * s, 8 * s, 16 * s, 100 * s),
-                  itemBuilder: (_, i) {
-                    final dorm = results[i];
-                    final isSaved =
-                    _savedDormNames.contains(dorm.key);
-                    return _StudentDormCard(
-                      s: s,
-                      dorm: dorm,
-                      saved: isSaved,
-                      onSave: () => _toggleSave(dorm),
-                      onTap: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) =>
-                                  DormDetailScreen(dorm: dorm)),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    // Phones: 1 card per row. Tablets / small windows: 2.
+                    // Wide screens (website): 3, centered, so cards keep
+                    // a normal shape instead of stretching edge to edge.
+                    final width = box.maxWidth;
+                    final columns =
+                        width >= 1100 ? 3 : (width >= 680 ? 2 : 1);
+                    final gap = 16 * s;
+                    final rows = (results.length / columns).ceil();
+                    Widget card(int i) {
+                      final dorm = results[i];
+                      return _StudentDormCard(
+                        s: s,
+                        dorm: dorm,
+                        saved: _savedDormNames.contains(dorm.key),
+                        onSave: () => _toggleSave(dorm),
+                        onTap: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    DormDetailScreen(dorm: dorm)),
+                          );
+                          if (mounted && AppRepository.isCloud) {
+                            _loadCustomDorms();
+                            _loadCloudChats();
+                          }
+                        },
+                      );
+                    }
+
+                    return ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                          16 * s, 8 * s, 16 * s, 100 * s),
+                      itemCount: rows,
+                      separatorBuilder: (_, __) => SizedBox(height: gap),
+                      itemBuilder: (_, r) {
+                        if (columns == 1) return card(r);
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints:
+                                const BoxConstraints(maxWidth: 1280),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var c = 0; c < columns; c++) ...[
+                                    if (c > 0) SizedBox(width: gap),
+                                    Expanded(
+                                      child: r * columns + c <
+                                              results.length
+                                          ? card(r * columns + c)
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
                         );
-                        if (mounted && AppRepository.isCloud) {
-                          _loadCustomDorms();
-                          _loadCloudChats();
-                        }
                       },
                     );
                   },
-                  separatorBuilder: (_, __) =>
-                      SizedBox(height: 16 * s),
-                  itemCount: results.length,
                 ),
               ),
             ),
@@ -622,7 +660,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     return Container(
       height: 44 * s,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(24 * s),
       ),
       alignment: Alignment.center,
@@ -630,7 +668,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
         onChanged: (v) => setState(() => _query = v),
         textAlignVertical: TextAlignVertical.center,
         style:
-        bodyStyle(14 * s, color: Colors.black87, weight: FontWeight.w700),
+        bodyStyle(14 * s, color: context.pal.ink, weight: FontWeight.w700),
         decoration: InputDecoration(
           border: InputBorder.none,
           isDense: true,
@@ -639,7 +677,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             child: Icon(
               Icons.search,
               size: 22 * s,
-              color: const Color(0xFF7B8494),
+              color: context.pal.muted,
             ),
           ),
           prefixIconConstraints: BoxConstraints(
@@ -649,7 +687,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
           hintText: 'Search Street, Dorm Name...',
           hintStyle: bodyStyle(
             13.5 * s,
-            color: const Color(0xFF8E96A4),
+            color: context.pal.hint,
             weight: FontWeight.w600,
           ),
           contentPadding: EdgeInsets.only(right: 16 * s),
@@ -664,16 +702,18 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
       height: 42 * s,
       padding: EdgeInsets.symmetric(horizontal: 14 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(24 * s),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
-          icon:
-          Icon(Icons.keyboard_arrow_down, size: 30 * s, color: Colors.black),
-          style: bodyStyle(15.5 * s, weight: FontWeight.w900),
+          dropdownColor: context.pal.surface,
+          icon: Icon(Icons.keyboard_arrow_down,
+              size: 30 * s, color: context.pal.ink),
+          style: bodyStyle(15.5 * s,
+              color: context.pal.ink, weight: FontWeight.w900),
           items: items
               .map((e) => DropdownMenuItem(value: e, child: Text(e)))
               .toList(),
@@ -687,9 +727,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   Widget _bottomNav(double s) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFD9DFE9), width: 1.5)),
+      decoration: BoxDecoration(
+        color: context.pal.surface,
+        border: Border(top: BorderSide(color: context.pal.divider, width: 1.5)),
       ),
       child: SafeArea(
         top: false,
@@ -721,12 +761,12 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             children: [
               Icon(icon,
                   size: 30 * s,
-                  color: selected ? AppColors.blue : AppColors.darkBlue),
+                  color: selected ? context.pal.accent : context.pal.deep),
               SizedBox(height: 4 * s),
               Text(
                 label,
                 style: bodyStyle(12 * s,
-                    color: selected ? AppColors.blue : Colors.black,
+                    color: selected ? context.pal.accent : context.pal.ink,
                     weight: selected ? FontWeight.w900 : FontWeight.w800),
               ),
             ],
@@ -776,9 +816,9 @@ class _StudentDormCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(22 * s),
-        border: Border.all(color: const Color(0xFFDFE6F0), width: 1.3),
+        border: Border.all(color: context.pal.divider, width: 1.3),
         boxShadow: const [
           BoxShadow(
             color: Color(0x1C0F172A),
@@ -881,7 +921,7 @@ class _StudentDormCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: bodyStyle(
                               17 * s,
-                              color: const Color(0xFF1E2430),
+                              color: context.pal.ink,
                               weight: FontWeight.w900,
                             ),
                           ),
@@ -892,7 +932,7 @@ class _StudentDormCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: bodyStyle(
                               12.5 * s,
-                              color: const Color(0xFF8A94A6),
+                              color: context.pal.muted,
                               weight: FontWeight.w600,
                             ),
                           ),
@@ -923,7 +963,7 @@ class _StudentDormCard extends StatelessWidget {
                           '/month',
                           style: bodyStyle(
                             11.5 * s,
-                            color: const Color(0xFF8A94A6),
+                            color: context.pal.muted,
                             weight: FontWeight.w700,
                           ),
                         ),
@@ -963,7 +1003,7 @@ class _MessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.pal.surface,
       borderRadius: BorderRadius.circular(18 * s),
       child: InkWell(
         onTap: onTap,
@@ -972,7 +1012,7 @@ class _MessageCard extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18 * s),
-            border: Border.all(color: AppColors.line, width: 1.5),
+            border: Border.all(color: context.pal.line, width: 1.5),
           ),
           child: Row(
             children: [
@@ -994,7 +1034,8 @@ class _MessageCard extends StatelessWidget {
                       data.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: bodyStyle(15 * s, weight: FontWeight.w900),
+                      style: bodyStyle(15 * s,
+                          color: context.pal.ink, weight: FontWeight.w900),
                     ),
                     SizedBox(height: 2 * s),
                     Text(
@@ -1002,7 +1043,7 @@ class _MessageCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: bodyStyle(13 * s,
-                          color: Colors.black54, weight: FontWeight.w700),
+                          color: context.pal.muted, weight: FontWeight.w700),
                     ),
                   ],
                 ),
@@ -1012,7 +1053,7 @@ class _MessageCard extends StatelessWidget {
                 Text(
                   data.time,
                   style: bodyStyle(11.5 * s,
-                      color: Colors.black45, weight: FontWeight.w700),
+                      color: context.pal.hint, weight: FontWeight.w700),
                 ),
               ],
             ],
@@ -1048,19 +1089,20 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 46 * s, color: Colors.black38),
+            Icon(icon, size: 46 * s, color: context.pal.hint),
             SizedBox(height: 10 * s),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: bodyStyle(17 * s, weight: FontWeight.w900),
+              style: bodyStyle(17 * s,
+                  color: context.pal.ink, weight: FontWeight.w900),
             ),
             SizedBox(height: 4 * s),
             Text(
               subtitle,
               textAlign: TextAlign.center,
               style: bodyStyle(13 * s,
-                  color: Colors.black54, weight: FontWeight.w700),
+                  color: context.pal.muted, weight: FontWeight.w700),
             ),
             if (actionLabel != null && onAction != null) ...[
               SizedBox(height: 14 * s),

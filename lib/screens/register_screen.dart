@@ -84,7 +84,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: context.pal.bg,
         body: SafeArea(
           child: Column(
             children: [
@@ -152,7 +152,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20 * s),
-        border: Border.all(color: AppColors.line, width: 2),
+        border: Border.all(color: context.pal.line, width: 2),
       ),
       child: Column(
         children: [
@@ -161,7 +161,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               _roleTab('Student', _student, () {
                 if (!_busy) setState(() => _student = true);
               }, s),
-              Container(width: 2, height: 56 * s, color: AppColors.line),
+              Container(width: 2, height: 56 * s, color: context.pal.line),
               _roleTab('Dorm Owner', !_student, () {
                 if (!_busy) setState(() => _student = false);
               }, s),
@@ -237,7 +237,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             _hidePassword
                                 ? Icons.visibility_off_outlined
                                 : Icons.visibility_outlined,
-                            color: AppColors.darkBlue,
+                            color: context.pal.deep,
                           ),
                         ),
                       ),
@@ -263,19 +263,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
           height: 56 * s,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? AppColors.yellow : AppColors.fieldFill,
+            color: selected ? AppColors.yellow : context.pal.fieldFill,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(label == 'Student' ? 18 * s : 0),
               topRight: Radius.circular(label == 'Dorm Owner' ? 18 * s : 0),
             ),
-            border: const Border(
-              bottom: BorderSide(color: AppColors.line, width: 2),
+            border: Border(
+              bottom: BorderSide(color: context.pal.line, width: 2),
             ),
           ),
           child: Text(
             label,
             style: bodyStyle(18 * s,
-                color: selected ? Colors.black : AppColors.blue,
+                color: selected ? Colors.black : context.pal.accent,
                 weight: FontWeight.w900),
           ),
         ),
@@ -286,7 +286,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _label(String text, double s) {
     return Padding(
       padding: EdgeInsets.only(bottom: 6 * s),
-      child: Text(text, style: bodyStyle(16 * s, weight: FontWeight.w900)),
+      child: Text(text,
+          style: bodyStyle(16 * s,
+              color: context.pal.ink, weight: FontWeight.w900)),
     );
   }
 
@@ -295,7 +297,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       margin: EdgeInsets.only(bottom: 14 * s),
       padding: EdgeInsets.all(12 * s),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFEEEE),
+        color: context.pal.redTint,
         borderRadius: BorderRadius.circular(12 * s),
         border: Border.all(color: const Color(0xFFFF8C8C), width: 1.4),
       ),
@@ -327,7 +329,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28 * s),
-            side: const BorderSide(color: AppColors.line, width: 2),
+            side: BorderSide(color: context.pal.line, width: 2),
           ),
         ),
         child: _busy
@@ -373,20 +375,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle:
-          bodyStyle(15 * s, color: Colors.black38, weight: FontWeight.w700),
+          bodyStyle(15 * s, color: context.pal.hint, weight: FontWeight.w700),
       errorMaxLines: 3,
       errorStyle:
           bodyStyle(12.5 * s, color: AppColors.red, weight: FontWeight.w800),
-      prefixIcon: Icon(icon, color: AppColors.darkBlue),
+      prefixIcon: Icon(icon, color: context.pal.deep),
       suffixIcon: suffix,
       filled: true,
-      fillColor: AppColors.fieldFill,
+      fillColor: context.pal.fieldFill,
       contentPadding:
           EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
-      border: border(const Color(0xFF4B5563)),
-      enabledBorder: border(const Color(0xFF4B5563)),
-      disabledBorder: border(const Color(0xFF4B5563)),
-      focusedBorder: border(AppColors.blue, 2),
+      border: border(context.pal.line),
+      enabledBorder: border(context.pal.line),
+      disabledBorder: border(context.pal.line),
+      focusedBorder: border(context.pal.accent, 2),
       errorBorder: border(AppColors.red),
       focusedErrorBorder: border(AppColors.red, 2),
     );

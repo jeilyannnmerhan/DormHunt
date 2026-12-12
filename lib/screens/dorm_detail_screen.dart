@@ -25,7 +25,7 @@ class DormDetailScreen extends StatelessWidget {
   String? get _unavailableReason {
     if (!AppRepository.isCloud) return null;
     if (dorm.id.isEmpty || dorm.ownerId.isEmpty) {
-      return 'Sample listing — only dorms with a registered owner can take messages or reservations.';
+      return 'Sample listing — messages and reservations open as soon as a Dorm Owner account is registered.';
     }
     if (_isOwnListing) {
       return 'This is your own listing.';
@@ -38,24 +38,32 @@ class DormDetailScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
 
     if (AppRepository.isCloud) {
-      if (dorm.id.isEmpty || dorm.ownerId.isEmpty) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'This is a sample listing with no owner account yet, so messaging isn\'t available.',
-            ),
-          ),
-        );
-        return;
-      }
-      if (_isOwnListing) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('This is your own listing.')),
-        );
-        return;
-      }
       try {
-        final conversationId = await CloudRepository.conversationFor(dorm);
+        // Sample dorms get an owner after the list was loaded, so check the
+        // database before saying messaging isn't available.
+        var target = dorm;
+        if (target.id.isNotEmpty && target.ownerId.isEmpty) {
+          final ownerId = await CloudRepository.currentOwnerId(target.id);
+          if (ownerId.isNotEmpty) target = target.copyWith(ownerId: ownerId);
+        }
+        if (target.id.isEmpty || target.ownerId.isEmpty) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'This sample listing has no Dorm Owner account yet. '
+                'Messaging opens once an owner signs up.',
+              ),
+            ),
+          );
+          return;
+        }
+        if (target.ownerId == CloudRepository.userId) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('This is your own listing.')),
+          );
+          return;
+        }
+        final conversationId = await CloudRepository.conversationFor(target);
         await navigator.push(
           MaterialPageRoute(
             builder: (_) => StudentChatScreen(
@@ -95,7 +103,7 @@ class DormDetailScreen extends StatelessWidget {
     final request = await showModalBottomSheet<_ReserveRequest>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -237,7 +245,7 @@ class DormDetailScreen extends StatelessWidget {
                           width: 44 * s,
                           height: 5 * s,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD6DCE6),
+                            color: context.pal.divider,
                             borderRadius: BorderRadius.circular(999),
                           ),
                         ),
@@ -278,17 +286,17 @@ class DormDetailScreen extends StatelessWidget {
                   Container(
                     padding: EdgeInsets.fromLTRB(
                         20 * s, 10 * s, 20 * s, 14 * s),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: context.pal.surface,
                       border: Border(
                         top: BorderSide(
-                            color: Color(0xFFECEFF4), width: 1),
+                            color: context.pal.divider, width: 1),
                       ),
                     ),
                     child: _MessageButton(
                       s: s,
                       maxWidth: 340,
-                      muted: !_canTakeReservations,
+                      muted: _isOwnListing,
                       onTap: () => _message(context),
                     ),
                   ),
@@ -310,7 +318,6 @@ class DormDetailScreen extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) {
-              final photoMin = (c.maxHeight * 0.36).clamp(280.0, 420.0);
               return SingleChildScrollView(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: c.maxHeight),
@@ -322,55 +329,43 @@ class DormDetailScreen extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ConstrainedBox(
-                              constraints:
-                              BoxConstraints(minHeight: photoMin + 100),
-                              child: IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                  CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      flex: 11,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                        children: [
-                                          Expanded(
-                                            child: ClipRRect(
-                                              borderRadius:
-                                              BorderRadius.circular(20),
-                                              child: DormImage(
-                                                dorm.image,
-                                                width: double.infinity,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 20),
-                                          _DescriptionAndInclusions(
-                                              dorm: dorm, s: t),
-                                        ],
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 11,
+                                  // Fixed photo shape: no huge tall image
+                                  // and no empty space beside it.
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: AspectRatio(
+                                      aspectRatio: 4 / 3,
+                                      child: DormImage(
+                                        dorm.image,
+                                        width: double.infinity,
                                       ),
                                     ),
-                                    const SizedBox(width: 44),
-                                    Expanded(
-                                      flex: 10,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                        children: [
-                                          _HeaderPriceBlock(dorm: dorm, s: t),
-                                          const SizedBox(height: 14),
-                                          _TypeAndSlotsRow(dorm: dorm, s: t),
-                                          const SizedBox(height: 22),
-                                          _ContactOwnerCard(
-                                              dorm: dorm, s: t),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 44),
+                                Expanded(
+                                  flex: 10,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      _HeaderPriceBlock(dorm: dorm, s: t),
+                                      const SizedBox(height: 14),
+                                      _TypeAndSlotsRow(dorm: dorm, s: t),
+                                      const SizedBox(height: 18),
+                                      _ContactOwnerCard(dorm: dorm, s: t),
+                                      const SizedBox(height: 20),
+                                      _DescriptionAndInclusions(
+                                          dorm: dorm, s: t),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 18),
                             Row(
@@ -404,7 +399,7 @@ class DormDetailScreen extends StatelessWidget {
                             _MessageButton(
                               s: t,
                               maxWidth: 460,
-                              muted: !_canTakeReservations,
+                              muted: _isOwnListing,
                               onTap: () => _message(context),
                             ),
                           ],
@@ -432,7 +427,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.white,
+      color: context.pal.surface,
       height: 60 * s,
       padding: EdgeInsets.symmetric(horizontal: 12 * s),
       child: Row(
@@ -442,7 +437,7 @@ class _TopBar extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(),
             icon: Icon(
               Icons.arrow_back_ios_new,
-              color: AppColors.ink,
+              color: context.pal.ink,
               size: 20 * s,
             ),
           ),
@@ -451,7 +446,7 @@ class _TopBar extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.ink,
+                color: context.pal.ink,
                 fontSize: 19 * s,
                 fontWeight: FontWeight.w800,
               ),
@@ -483,7 +478,7 @@ class _HeaderPriceBlock extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 22 * s,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
+                  color: context.pal.ink,
                 ),
               ),
               SizedBox(height: 4 * s),
@@ -493,7 +488,7 @@ class _HeaderPriceBlock extends StatelessWidget {
                   Icon(
                     Icons.location_on_outlined,
                     size: 16 * s,
-                    color: const Color(0xFF8A94A6),
+                    color: context.pal.muted,
                   ),
                   SizedBox(width: 4 * s),
                   Expanded(
@@ -502,7 +497,7 @@ class _HeaderPriceBlock extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13 * s,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF8A94A6),
+                        color: context.pal.muted,
                       ),
                     ),
                   ),
@@ -520,7 +515,7 @@ class _HeaderPriceBlock extends StatelessWidget {
               style: TextStyle(
                 fontSize: 21 * s,
                 fontWeight: FontWeight.w800,
-                color: AppColors.blue,
+                color: context.pal.accent,
               ),
             ),
             Text(
@@ -528,7 +523,7 @@ class _HeaderPriceBlock extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12 * s,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF8A94A6),
+                color: context.pal.muted,
               ),
             ),
           ],
@@ -555,15 +550,15 @@ class _TypeAndSlotsRow extends StatelessWidget {
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 9 * s),
             decoration: BoxDecoration(
-              color: const Color(0xFFF4F7FB),
+              color: context.pal.fieldFill,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFDDE4EE), width: 1.2),
+              border: Border.all(color: context.pal.divider, width: 1.2),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.meeting_room_outlined,
-                    size: 16 * s, color: AppColors.blue),
+                    size: 16 * s, color: context.pal.accent),
                 SizedBox(width: 6 * s),
                 Flexible(
                   child: Text(
@@ -573,7 +568,7 @@ class _TypeAndSlotsRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5 * s,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
+                      color: context.pal.ink,
                     ),
                   ),
                 ),
@@ -586,14 +581,14 @@ class _TypeAndSlotsRow extends StatelessWidget {
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 9 * s),
             decoration: BoxDecoration(
-              color: const Color(0xFFF4F7FB),
+              color: context.pal.fieldFill,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFDDE4EE), width: 1.2),
+              border: Border.all(color: context.pal.divider, width: 1.2),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.bed_outlined, size: 16 * s, color: AppColors.blue),
+                Icon(Icons.bed_outlined, size: 16 * s, color: context.pal.accent),
                 SizedBox(width: 6 * s),
                 Flexible(
                   child: Text(
@@ -603,7 +598,7 @@ class _TypeAndSlotsRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5 * s,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
+                      color: context.pal.ink,
                     ),
                   ),
                 ),
@@ -637,7 +632,7 @@ class _DescriptionAndInclusions extends StatelessWidget {
           style: TextStyle(
             fontSize: 13.5 * s,
             height: 1.5,
-            color: const Color(0xFF6B7485),
+            color: context.pal.muted,
           ),
         ),
         if (dorm.inclusions.isNotEmpty) ...[
@@ -655,7 +650,7 @@ class _DescriptionAndInclusions extends StatelessWidget {
                     child: Icon(
                       Icons.circle,
                       size: 6 * s,
-                      color: AppColors.blue,
+                      color: context.pal.accent,
                     ),
                   ),
                   Expanded(
@@ -664,7 +659,7 @@ class _DescriptionAndInclusions extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13.5 * s,
                         height: 1.4,
-                        color: AppColors.ink,
+                        color: context.pal.ink,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -694,9 +689,9 @@ class _ContactOwnerCard extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(12 * s),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.pal.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.3),
+        border: Border.all(color: context.pal.divider, width: 1.3),
       ),
       child: Row(
         children: [
@@ -717,7 +712,7 @@ class _ContactOwnerCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 15 * s,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.pal.ink,
                   ),
                 ),
                 SizedBox(height: 2 * s),
@@ -728,7 +723,7 @@ class _ContactOwnerCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12 * s,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF8A94A6),
+                    color: context.pal.muted,
                   ),
                 ),
               ],
@@ -742,11 +737,11 @@ class _ContactOwnerCard extends StatelessWidget {
 
 // ================= Existing Availability, Reserve, & Badge Pieces =================
 
-BoxDecoration _panel({Color fill = AppColors.fieldFill, double r = 14}) =>
+BoxDecoration _panel(BuildContext context, {Color? fill, double r = 14}) =>
     BoxDecoration(
-      color: fill,
+      color: fill ?? context.pal.fieldFill,
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: AppColors.darkBlue, width: 1.5),
+      border: Border.all(color: context.pal.outline, width: 1.5),
     );
 
 String _fmt(int n) => formatPeso(n);
@@ -762,7 +757,7 @@ class _SectionTitle extends StatelessWidget {
     style: TextStyle(
       fontSize: 16 * s,
       fontWeight: FontWeight.w700,
-      color: AppColors.ink,
+      color: context.pal.ink,
     ),
   );
 }
@@ -784,7 +779,7 @@ class _Availability extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(12 * s),
-      decoration: _panel(r: 16),
+      decoration: _panel(context, r: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -799,7 +794,7 @@ class _Availability extends StatelessWidget {
                 notice!,
                 style: TextStyle(
                   fontSize: 12 * s,
-                  color: AppColors.slate,
+                  color: context.pal.slate,
                   fontStyle: FontStyle.italic,
                 ),
               ),
@@ -808,7 +803,7 @@ class _Availability extends StatelessWidget {
             Padding(
               padding: EdgeInsets.all(8 * s),
               child: Text('No rooms listed yet.',
-                  style: TextStyle(fontSize: 13 * s)),
+                  style: TextStyle(fontSize: 13 * s, color: context.pal.muted)),
             ),
           for (final room in dorm.rooms)
             _RoomRow(
@@ -839,9 +834,9 @@ class _RoomRow extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 10 * s),
       padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: Row(
         children: [
@@ -856,13 +851,13 @@ class _RoomRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13 * s,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.pal.ink,
                   ),
                 ),
                 SizedBox(height: 3 * s),
                 Text(
                   '${room.capacityLabel}  |  ₱${_fmt(room.price)} / month',
-                  style: TextStyle(fontSize: 11.5 * s, color: AppColors.slate),
+                  style: TextStyle(fontSize: 11.5 * s, color: context.pal.slate),
                 ),
               ],
             ),
@@ -879,7 +874,7 @@ class _RoomRow extends StatelessWidget {
                   child: TextButton(
                     onPressed: onReserve,
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.blue,
+                      foregroundColor: context.pal.accent,
                       padding: EdgeInsets.symmetric(horizontal: 10 * s),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -890,7 +885,7 @@ class _RoomRow extends StatelessWidget {
                         fontSize: 12.5 * s,
                         fontWeight: FontWeight.w800,
                         decoration: TextDecoration.underline,
-                        decorationColor: AppColors.blue,
+                        decorationColor: context.pal.accent,
                       ),
                     ),
                   ),
@@ -966,11 +961,11 @@ class _ReserveSheetState extends State<_ReserveSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Reserve ${room.name}',
-              style: headlineStyle(22 * s, color: AppColors.darkBlue)),
+              style: headlineStyle(22 * s, color: context.pal.deep)),
           SizedBox(height: 4 * s),
           Text(
             '${widget.dorm.name}  |  ${room.capacityLabel}  |  ₱${_fmt(room.price)} / month',
-            style: TextStyle(fontSize: 13 * s, color: AppColors.slate),
+            style: TextStyle(fontSize: 13 * s, color: context.pal.slate),
           ),
           SizedBox(height: 16 * s),
           OutlinedButton.icon(
@@ -980,8 +975,8 @@ class _ReserveSheetState extends State<_ReserveSheet> {
                 ? 'Add a move-in date (optional)'
                 : 'Move-in: ${_dateLabel(_moveIn!)}'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.blue,
-              side: const BorderSide(color: AppColors.darkBlue, width: 1.5),
+              foregroundColor: context.pal.accent,
+              side: BorderSide(color: context.pal.outline, width: 1.5),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
               padding: EdgeInsets.symmetric(
@@ -996,19 +991,23 @@ class _ReserveSheetState extends State<_ReserveSheet> {
             minLines: 2,
             decoration: InputDecoration(
               hintText: 'Message to the owner (optional)',
+              hintStyle: TextStyle(color: context.pal.hint),
               filled: true,
-              fillColor: AppColors.fieldFill,
+              fillColor: context.pal.fieldFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide:
-                const BorderSide(color: AppColors.darkBlue, width: 1.5),
+                borderSide: BorderSide(color: context.pal.outline, width: 1.5),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: context.pal.outline, width: 1.5),
               ),
             ),
           ),
           SizedBox(height: 4 * s),
           Text(
             'The owner confirms or declines your request. Your slot is held once it\'s approved.',
-            style: TextStyle(fontSize: 12 * s, color: Colors.black54),
+            style: TextStyle(fontSize: 12 * s, color: context.pal.muted),
           ),
           SizedBox(height: 14 * s),
           SizedBox(
@@ -1080,7 +1079,7 @@ class _LocationPanel extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(14 * s),
-      decoration: _panel(fill: Colors.white, r: 16),
+      decoration: _panel(context, fill: context.pal.surface, r: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1088,7 +1087,7 @@ class _LocationPanel extends StatelessWidget {
           SizedBox(height: 6 * s),
           Text(
             dorm.address,
-            style: TextStyle(fontSize: 13 * s, color: AppColors.slate),
+            style: TextStyle(fontSize: 13 * s, color: context.pal.slate),
           ),
           SizedBox(height: 12 * s),
           _MapPlaceholder(dorm: dorm, s: s, height: mapHeight),
@@ -1117,7 +1116,7 @@ class _MapPlaceholder extends StatelessWidget {
         height: height * s,
         width: double.infinity,
         decoration: BoxDecoration(
-          border: Border.all(color: AppColors.darkBlue, width: 1.5),
+          border: Border.all(color: context.pal.outline, width: 1.5),
           borderRadius: BorderRadius.circular(14),
         ),
         child: FlutterMap(
@@ -1176,18 +1175,18 @@ class _MessageButton extends StatelessWidget {
             icon: Icon(
               Icons.chat_bubble_outline_rounded,
               size: 19 * s,
-              color: muted ? Colors.black54 : Colors.white,
+              color: muted ? context.pal.muted : Colors.white,
             ),
             label: Text(
               'Contact Owner',
               style: TextStyle(
                 fontSize: 15.5 * s,
                 fontWeight: FontWeight.w700,
-                color: muted ? Colors.black54 : Colors.white,
+                color: muted ? context.pal.muted : Colors.white,
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: muted ? const Color(0xFFE2E8F0) : AppColors.blue,
+              backgroundColor: muted ? context.pal.fieldFill : AppColors.blue,
               elevation: 0,
               shape: const StadiumBorder(),
             ),
@@ -1299,13 +1298,13 @@ class _ChatScreenState extends State<ChatScreen> {
                         vertical: 10 * s,
                       ),
                       decoration: BoxDecoration(
-                        color: isMe ? AppColors.blue : const Color(0xFFF0F4F8),
+                        color: isMe ? AppColors.blue : context.pal.fieldFill,
                         borderRadius: BorderRadius.circular(16 * s),
                       ),
                       child: Text(
                         text,
                         style: TextStyle(
-                          color: isMe ? Colors.white : Colors.black87,
+                          color: isMe ? Colors.white : context.pal.ink,
                           fontSize: 14 * s,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1317,9 +1316,9 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             Container(
               padding: EdgeInsets.fromLTRB(12 * s, 8 * s, 12 * s, 12 * s),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: AppColors.line)),
+              decoration: BoxDecoration(
+                color: context.pal.surface,
+                border: Border(top: BorderSide(color: context.pal.divider)),
               ),
               child: Row(
                 children: [
@@ -1342,7 +1341,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   SizedBox(width: 8 * s),
                   IconButton(
                     onPressed: _send,
-                    icon: Icon(Icons.send, color: AppColors.blue, size: 26 * s),
+                    icon: Icon(Icons.send, color: context.pal.accent, size: 26 * s),
                   ),
                 ],
               ),
