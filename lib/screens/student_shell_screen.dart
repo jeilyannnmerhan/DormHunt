@@ -1,14 +1,15 @@
-import 'dart:async';
+﻿import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
-import '../utils/validators.dart';
 import '../services/cloud_repository.dart';
 import '../theme.dart';
-import '../widgets/dorm_image.dart';
 import '../utils/dispose_later.dart';
+import '../utils/validators.dart';
+import '../widgets/dorm_image.dart';
 import 'reservations_screen.dart';
 import 'dorm_detail_screen.dart';
 import 'settings_screen.dart';
@@ -23,6 +24,7 @@ class StudentShellScreen extends StatefulWidget {
 class _StudentShellScreenState extends State<StudentShellScreen> {
   int _tab = 0;
   bool _savedOnly = false;
+  bool _compactHeader = false;
   String _query = '';
   String _price = 'Price Range';
   String _room = 'Room Type';
@@ -32,15 +34,15 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   // Cloud mode starts empty: showing the bundled samples first made fake
   // listings flash on screen before the real ones loaded.
   final List<Dorm> _customDorms =
-      AppRepository.isCloud ? <Dorm>[] : [...sampleDorms];
+  AppRepository.isCloud ? <Dorm>[] : [...sampleDorms];
   bool _loadingDorms = AppRepository.isCloud;
   String? _dormsError;
   List<ChatSummary> _cloudChats = [];
   String _greetName = AppRepository.isCloud
       ? AppRepository.greetingName(
-          name: CloudRepository.userName,
-          email: CloudRepository.userEmail,
-        )
+    name: CloudRepository.userName,
+    email: CloudRepository.userEmail,
+  )
       : 'Jeily Ann';
 
   @override
@@ -138,6 +140,27 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     }).toList();
   }
 
+  bool _handleExploreScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+
+    if (notification.metrics.pixels <= 8 && _compactHeader) {
+      setState(() => _compactHeader = false);
+      return false;
+    }
+
+    if (notification is UserScrollNotification) {
+      if (notification.direction == ScrollDirection.reverse &&
+          notification.metrics.pixels > 24 &&
+          !_compactHeader) {
+        setState(() => _compactHeader = true);
+      } else if (notification.direction == ScrollDirection.forward &&
+          _compactHeader) {
+        setState(() => _compactHeader = false);
+      }
+    }
+    return false;
+  }
+
   Future<void> _toggleSave(Dorm dorm) async {
     final nowSaved = !_savedDormNames.contains(dorm.key);
     setState(() {
@@ -150,7 +173,6 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     if (AppRepository.isCloud && dorm.id.isNotEmpty) {
       final error = await AppRepository.setDormSaved(dorm.id, nowSaved);
       if (error != null && mounted) {
-        // Roll back the optimistic change.
         setState(() {
           if (nowSaved) {
             _savedDormNames.remove(dorm.key);
@@ -177,6 +199,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
       setState(() {
         _tab = 0;
         _savedOnly = true;
+        _compactHeader = false;
       });
     }
   }
@@ -196,7 +219,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                 width: 200,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: context.pal.surface,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: const [
                     BoxShadow(
@@ -217,17 +240,19 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                       Navigator.of(context).pop();
                       Navigator.of(context)
                           .push(
-                            MaterialPageRoute(
-                              builder: (_) => const ReservationsScreen(owner: false),
-                            ),
-                          )
+                        MaterialPageRoute(
+                          builder: (_) =>
+                          const ReservationsScreen(owner: false),
+                        ),
+                      )
                           .then((_) => _loadCustomDorms());
                     }),
                     _menuItem(Icons.settings, 'Settings', () {
                       Navigator.of(context).pop();
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => const SettingsScreen(roleLabel: 'Student'),
+                          builder: (_) =>
+                          const SettingsScreen(roleLabel: 'Student'),
                         ),
                       );
                     }),
@@ -248,7 +273,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: context.pal.accent),
+            Icon(icon, color: AppColors.blue),
             const SizedBox(width: 10),
             Text(title, style: bodyStyle(24 / 1.6, weight: FontWeight.w800)),
           ],
@@ -260,8 +285,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   @override
   Widget build(BuildContext context) {
     final s = scaleOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: context.pal.bg,
+      backgroundColor: isDark ? context.pal.bg : const Color(0xFFF5F7FB),
       body: _tab == 0 ? _exploreBody(s) : _messagesBody(s),
       bottomNavigationBar: _bottomNav(s),
     );
@@ -273,7 +299,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     return SafeArea(
       child: Column(
         children: [
-          Container(
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
               color: AppColors.blue,
               borderRadius: BorderRadius.only(
@@ -282,38 +310,52 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x22000000),
-                  blurRadius: 8,
+                  color: Color(0x24000000),
+                  blurRadius: 10,
                   offset: Offset(0, 4),
                 ),
               ],
             ),
-            padding: EdgeInsets.fromLTRB(16 * s, 14 * s, 14 * s, 18 * s),
+            padding: EdgeInsets.fromLTRB(
+              16 * s,
+              14 * s,
+              14 * s,
+              _compactHeader ? 14 * s : 18 * s,
+            ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Icon(Icons.location_on_outlined,
-                                  color: AppColors.yellow, size: 18 * s),
-                              SizedBox(width: 4 * s),
-                              Text('Your location',
-                                  style: bodyStyle(13 * s,
-                                      color: Colors.white,
-                                      weight: FontWeight.w800)),
-                            ],
+                          if (!_compactHeader) ...[
+                            Row(
+                              children: [
+                                Icon(Icons.location_on_outlined,
+                                    color: AppColors.yellow, size: 18 * s),
+                                SizedBox(width: 4 * s),
+                                Text('Your location',
+                                    style: bodyStyle(13 * s,
+                                        color: Colors.white,
+                                        weight: FontWeight.w800)),
+                              ],
+                            ),
+                            SizedBox(height: 4 * s),
+                          ],
+                          Text(
+                            'Hi, $_greetName',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: headlineStyle(
+                              _compactHeader ? 26 * s : 34 * s,
+                              color: Colors.white,
+                              weight: FontWeight.w700,
+                            ),
                           ),
-                          SizedBox(height: 4 * s),
-                          Text('Hi, $_greetName',
-                              style: headlineStyle(34 * s,
-                                  color: Colors.white,
-                                  weight: FontWeight.w700)),
                         ],
                       ),
                     ),
@@ -323,29 +365,41 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                     ),
                   ],
                 ),
-                SizedBox(height: 8 * s),
-                _searchBar(s),
-                SizedBox(height: 12 * s),
-                Row(
-                  children: [
-                    Expanded(
-                        child: _filterPill(
-                            s,
-                            _price,
-                            _prices,
-                            (v) => setState(() {
-                                  _price = v;
-                                }))),
-                    SizedBox(width: 10 * s),
-                    Expanded(
-                        child: _filterPill(
-                            s,
-                            _room,
-                            _rooms,
-                            (v) => setState(() {
-                                  _room = v;
-                                }))),
-                  ],
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _compactHeader
+                      ? const SizedBox.shrink()
+                      : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(height: 8 * s),
+                      _searchBar(s),
+                      SizedBox(height: 12 * s),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _filterPill(
+                              s,
+                              _price,
+                              _prices,
+                                  (v) => setState(() => _price = v),
+                            ),
+                          ),
+                          SizedBox(width: 10 * s),
+                          Expanded(
+                            child: _filterPill(
+                              s,
+                              _room,
+                              _rooms,
+                                  (v) => setState(() => _room = v),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -355,9 +409,10 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 14 * s),
               child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 10 * s),
+                padding: EdgeInsets.symmetric(
+                    horizontal: 14 * s, vertical: 10 * s),
                 decoration: BoxDecoration(
-                  color: context.pal.surface,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(16 * s),
                   border: Border.all(color: const Color(0xFF91BDF6), width: 2),
                   boxShadow: const [
@@ -376,7 +431,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                       child: Text(
                         'Showing Saved Dormitories (${_savedDormNames.length})',
                         style: bodyStyle(14 * s,
-                            color: context.pal.accent, weight: FontWeight.w900),
+                            color: AppColors.blue, weight: FontWeight.w900),
                       ),
                     ),
                     TextButton(
@@ -389,67 +444,75 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                 ),
               ),
             ),
-          SizedBox(height: 10 * s),
+          SizedBox(height: 6 * s),
           Expanded(
             child: _loadingDorms
                 ? const Center(child: CircularProgressIndicator())
                 : _dormsError != null && _customDorms.isEmpty
                 ? _EmptyState(
-                    s: s,
-                    icon: Icons.wifi_off_rounded,
-                    title: 'Couldn\'t load dorms',
-                    subtitle: _dormsError!,
-                    actionLabel: 'Try again',
-                    onAction: () {
-                      setState(() => _loadingDorms = true);
-                      _loadCustomDorms();
-                    },
-                  )
+              s: s,
+              icon: Icons.wifi_off_rounded,
+              title: 'Couldn\'t load dorms',
+              subtitle: _dormsError!,
+              actionLabel: 'Try again',
+              onAction: () {
+                setState(() => _loadingDorms = true);
+                _loadCustomDorms();
+              },
+            )
                 : results.isEmpty
                 ? _EmptyState(
-                    s: s,
-                    icon: _savedOnly ? Icons.favorite_border : Icons.search_off,
-                    title: _savedOnly
-                        ? 'No Saved Dormitories Yet'
-                        : 'No Dorms Found',
-                    subtitle: _savedOnly
-                        ? 'Save dorms from Explore so they appear here.'
-                        : 'Try changing your search or filters.',
-                    actionLabel: _savedOnly ? 'See All Dorms' : null,
-                    onAction: _savedOnly
-                        ? () => setState(() => _savedOnly = false)
-                        : null,
-                  )
-                : RefreshIndicator(
-                    onRefresh: _refreshExplore,
-                    child: ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(14 * s, 10 * s, 14 * s, 100 * s),
-                    itemBuilder: (_, i) {
-                      final dorm = results[i];
-                      final isSaved = _savedDormNames.contains(dorm.key);
-                      return _StudentDormCard(
-                        s: s,
-                        dorm: dorm,
-                        saved: isSaved,
-                        onSave: () => _toggleSave(dorm),
-                        onTap: () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) => DormDetailScreen(dorm: dorm)),
-                          );
-                          // Slots may have changed (reservations, owner edits).
-                          if (mounted && AppRepository.isCloud) {
-                            _loadCustomDorms();
-                            _loadCloudChats();
-                          }
-                        },
-                      );
-                    },
-                    separatorBuilder: (_, __) => SizedBox(height: 14 * s),
-                    itemCount: results.length,
-                  ),
-                  ),
+              s: s,
+              icon: _savedOnly
+                  ? Icons.favorite_border
+                  : Icons.search_off,
+              title: _savedOnly
+                  ? 'No Saved Dormitories Yet'
+                  : 'No Dorms Found',
+              subtitle: _savedOnly
+                  ? 'Save dorms from Explore so they appear here.'
+                  : 'Try changing your search or filters.',
+              actionLabel: _savedOnly ? 'See All Dorms' : null,
+              onAction: _savedOnly
+                  ? () => setState(() => _savedOnly = false)
+                  : null,
+            )
+                : NotificationListener<ScrollNotification>(
+              onNotification: _handleExploreScroll,
+              child: RefreshIndicator(
+                onRefresh: _refreshExplore,
+                child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                      16 * s, 8 * s, 16 * s, 100 * s),
+                  itemBuilder: (_, i) {
+                    final dorm = results[i];
+                    final isSaved =
+                    _savedDormNames.contains(dorm.key);
+                    return _StudentDormCard(
+                      s: s,
+                      dorm: dorm,
+                      saved: isSaved,
+                      onSave: () => _toggleSave(dorm),
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  DormDetailScreen(dorm: dorm)),
+                        );
+                        if (mounted && AppRepository.isCloud) {
+                          _loadCustomDorms();
+                          _loadCloudChats();
+                        }
+                      },
+                    );
+                  },
+                  separatorBuilder: (_, __) =>
+                      SizedBox(height: 16 * s),
+                  itemCount: results.length,
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -459,12 +522,15 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   Widget _messagesBody(double s) {
     final List<_ChatPreview> chats = AppRepository.isCloud
         ? _cloudChats
-            .map((c) => _ChatPreview(c.initials, c.peerName, c.preview, c.timeLabel))
-            .toList()
+        .map((c) => _ChatPreview(
+        c.initials, c.peerName, c.preview, c.timeLabel))
+        .toList()
         : const [
-            _ChatPreview('EV', 'Edmar Visto', 'Pwede po bang mag visit ma...', '9:37 AM'),
-            _ChatPreview('DO', 'Dorm Owner', 'Thank you for your interest in...', ''),
-          ];
+      _ChatPreview(
+          'EV', 'Edmar Visto', 'Pwede po bang mag visit ma...', '9:37 AM'),
+      _ChatPreview('DO', 'Dorm Owner',
+          'Thank you for your interest in...', ''),
+    ];
 
     return SafeArea(
       child: Column(
@@ -516,37 +582,36 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
           Expanded(
             child: chats.isEmpty
                 ? _EmptyState(
-                    s: s,
-                    icon: Icons.chat_bubble_outline,
-                    title: 'No Messages Yet',
-                    subtitle: 'Your conversation list will show up here.',
-                  )
+              s: s,
+              icon: Icons.chat_bubble_outline,
+              title: 'No Messages Yet',
+              subtitle: 'Your conversation list will show up here.',
+            )
                 : ListView.separated(
-                    padding: EdgeInsets.symmetric(horizontal: 14 * s),
-                    itemBuilder: (_, i) => _MessageCard(
-                      s: s,
-                      data: chats[i],
-                      onTap: () async {
-                        // Capture now: the list can reload while chatting.
-                        final cloudChat =
-                            AppRepository.isCloud && i < _cloudChats.length
-                                ? _cloudChats[i]
-                                : null;
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => StudentChatScreen(
-                              peerName: chats[i].name,
-                              conversationId: cloudChat?.conversationId,
-                              subtitle: cloudChat?.dormName,
-                            ),
-                          ),
-                        );
-                        _loadCloudChats();
-                      },
+              padding: EdgeInsets.symmetric(horizontal: 14 * s),
+              itemBuilder: (_, i) => _MessageCard(
+                s: s,
+                data: chats[i],
+                onTap: () async {
+                  final cloudChat =
+                  AppRepository.isCloud && i < _cloudChats.length
+                      ? _cloudChats[i]
+                      : null;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => StudentChatScreen(
+                        peerName: chats[i].name,
+                        conversationId: cloudChat?.conversationId,
+                        subtitle: cloudChat?.dormName,
+                      ),
                     ),
-                    separatorBuilder: (_, __) => SizedBox(height: 12 * s),
-                    itemCount: chats.length,
-                  ),
+                  );
+                  _loadCloudChats();
+                },
+              ),
+              separatorBuilder: (_, __) => SizedBox(height: 12 * s),
+              itemCount: chats.length,
+            ),
           ),
         ],
       ),
@@ -555,39 +620,59 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   Widget _searchBar(double s) {
     return Container(
-      height: 42 * s,
+      height: 44 * s,
       decoration: BoxDecoration(
-        color: context.pal.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(24 * s),
       ),
+      alignment: Alignment.center,
       child: TextField(
         onChanged: (v) => setState(() => _query = v),
+        textAlignVertical: TextAlignVertical.center,
+        style:
+        bodyStyle(14 * s, color: Colors.black87, weight: FontWeight.w700),
         decoration: InputDecoration(
           border: InputBorder.none,
-          prefixIcon: Icon(Icons.search, size: 28 * s, color: context.pal.ink),
+          isDense: true,
+          prefixIcon: Padding(
+            padding: EdgeInsets.only(left: 14 * s, right: 10 * s),
+            child: Icon(
+              Icons.search,
+              size: 22 * s,
+              color: const Color(0xFF7B8494),
+            ),
+          ),
+          prefixIconConstraints: BoxConstraints(
+            minWidth: 46 * s,
+            minHeight: 44 * s,
+          ),
           hintText: 'Search Street, Dorm Name...',
-          hintStyle: bodyStyle(13.5 * s,
-              color: context.pal.soft, weight: FontWeight.w800)
-              .copyWith(fontStyle: FontStyle.italic),
-          contentPadding: EdgeInsets.symmetric(vertical: 9 * s),
+          hintStyle: bodyStyle(
+            13.5 * s,
+            color: const Color(0xFF8E96A4),
+            weight: FontWeight.w600,
+          ),
+          contentPadding: EdgeInsets.only(right: 16 * s),
         ),
       ),
     );
   }
 
-  Widget _filterPill(double s, String value, List<String> items, ValueChanged<String> onChanged) {
+  Widget _filterPill(double s, String value, List<String> items,
+      ValueChanged<String> onChanged) {
     return Container(
       height: 42 * s,
       padding: EdgeInsets.symmetric(horizontal: 14 * s),
       decoration: BoxDecoration(
-        color: context.pal.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(24 * s),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
-          icon: Icon(Icons.keyboard_arrow_down, size: 30 * s, color: context.pal.ink),
+          icon:
+          Icon(Icons.keyboard_arrow_down, size: 30 * s, color: Colors.black),
           style: bodyStyle(15.5 * s, weight: FontWeight.w900),
           items: items
               .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -602,9 +687,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   Widget _bottomNav(double s) {
     return Container(
-      decoration: BoxDecoration(
-        color: context.pal.surface,
-        border: Border(top: BorderSide(color: context.pal.divider, width: 1.5)),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFD9DFE9), width: 1.5)),
       ),
       child: SafeArea(
         top: false,
@@ -623,7 +708,10 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     return Expanded(
       child: InkWell(
         onTap: () {
-          setState(() => _tab = index);
+          setState(() {
+            _tab = index;
+            if (index == 1) _compactHeader = false;
+          });
           if (index == 1) _loadCloudChats();
         },
         child: Padding(
@@ -633,16 +721,364 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             children: [
               Icon(icon,
                   size: 30 * s,
-                  color: selected ? context.pal.accent : context.pal.deep),
+                  color: selected ? AppColors.blue : AppColors.darkBlue),
               SizedBox(height: 4 * s),
               Text(
                 label,
                 style: bodyStyle(12 * s,
-                    color: selected ? context.pal.accent : context.pal.ink,
+                    color: selected ? AppColors.blue : Colors.black,
                     weight: selected ? FontWeight.w900 : FontWeight.w800),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StudentDormCard extends StatelessWidget {
+  final double s;
+  final Dorm dorm;
+  final bool saved;
+  final VoidCallback onSave;
+  final VoidCallback onTap;
+
+  const _StudentDormCard({
+    required this.s,
+    required this.dorm,
+    required this.saved,
+    required this.onSave,
+    required this.onTap,
+  });
+
+  String get _statusLabel {
+    final slots = dorm.slotsAvailable;
+    if (slots <= 0) return 'Full';
+    if (slots <= 2) return 'Limited';
+    return 'Available';
+  }
+
+  Color get _statusBgColor {
+    switch (_statusLabel) {
+      case 'Full':
+        return AppColors.red;
+      case 'Limited':
+        return const Color(0xFFF59E0B);
+      default:
+        return const Color(0xFF29B6F6);
+    }
+  }
+
+  static const Color _readableYellow = Color(0xFFE6A800);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22 * s),
+        border: Border.all(color: const Color(0xFFDFE6F0), width: 1.3),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1C0F172A),
+            blurRadius: 18,
+            spreadRadius: 0,
+            offset: Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(22 * s),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20 * s),
+                child: SizedBox(
+                  height: 168 * s,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DormImage(dorm.image),
+                      Positioned(
+                        top: 12 * s,
+                        left: 12 * s,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14 * s,
+                            vertical: 6 * s,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _statusBgColor,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _statusLabel,
+                            style: bodyStyle(
+                              12 * s,
+                              color: Colors.white,
+                              weight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 10 * s,
+                        right: 12 * s,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onSave,
+                          child: Container(
+                            width: 36 * s,
+                            height: 36 * s,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.94),
+                              shape: BoxShape.circle,
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x22000000),
+                                  blurRadius: 6,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              saved ? Icons.favorite : Icons.favorite_border,
+                              color: saved
+                                  ? AppColors.red
+                                  : const Color(0xFF7B8494),
+                              size: 19 * s,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(14 * s, 12 * s, 14 * s, 14 * s),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            dorm.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: bodyStyle(
+                              17 * s,
+                              color: const Color(0xFF1E2430),
+                              weight: FontWeight.w900,
+                            ),
+                          ),
+                          SizedBox(height: 4 * s),
+                          Text(
+                            dorm.address,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: bodyStyle(
+                              12.5 * s,
+                              color: const Color(0xFF8A94A6),
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: 12 * s),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '₱${formatPeso(dorm.price)}',
+                          style: headlineStyle(
+                            21 * s,
+                            color: _readableYellow,
+                            weight: FontWeight.w900,
+                          ).copyWith(
+                            shadows: const [
+                              Shadow(
+                                color: Color(0x38000000),
+                                blurRadius: 1.5,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '/month',
+                          style: bodyStyle(
+                            11.5 * s,
+                            color: const Color(0xFF8A94A6),
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatPreview {
+  final String initials;
+  final String name;
+  final String preview;
+  final String time;
+
+  const _ChatPreview(this.initials, this.name, this.preview, this.time);
+}
+
+class _MessageCard extends StatelessWidget {
+  final double s;
+  final _ChatPreview data;
+  final VoidCallback onTap;
+
+  const _MessageCard({
+    required this.s,
+    required this.data,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18 * s),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18 * s),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18 * s),
+            border: Border.all(color: AppColors.line, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22 * s,
+                backgroundColor: AppColors.blue,
+                child: Text(
+                  data.initials,
+                  style: bodyStyle(14 * s,
+                      color: Colors.white, weight: FontWeight.w900),
+                ),
+              ),
+              SizedBox(width: 12 * s),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      data.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: bodyStyle(15 * s, weight: FontWeight.w900),
+                    ),
+                    SizedBox(height: 2 * s),
+                    Text(
+                      data.preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: bodyStyle(13 * s,
+                          color: Colors.black54, weight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+              if (data.time.isNotEmpty) ...[
+                SizedBox(width: 8 * s),
+                Text(
+                  data.time,
+                  style: bodyStyle(11.5 * s,
+                      color: Colors.black45, weight: FontWeight.w700),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final double s;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const _EmptyState({
+    required this.s,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 28 * s),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 46 * s, color: Colors.black38),
+            SizedBox(height: 10 * s),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: bodyStyle(17 * s, weight: FontWeight.w900),
+            ),
+            SizedBox(height: 4 * s),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: bodyStyle(13 * s,
+                  color: Colors.black54, weight: FontWeight.w700),
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              SizedBox(height: 14 * s),
+              ElevatedButton(
+                onPressed: onAction,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.blue,
+                  foregroundColor: Colors.white,
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  actionLabel!,
+                  style: bodyStyle(13 * s,
+                      color: Colors.white, weight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1206,247 +1642,6 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StudentDormCard extends StatelessWidget {
-  final double s;
-  final Dorm dorm;
-  final bool saved;
-  final VoidCallback onTap;
-  final VoidCallback onSave;
-
-  const _StudentDormCard({
-    required this.s,
-    required this.dorm,
-    required this.saved,
-    required this.onTap,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20 * s),
-      child: Container(
-        padding: EdgeInsets.all(12 * s),
-        decoration: BoxDecoration(
-          color: context.pal.card,
-          borderRadius: BorderRadius.circular(20 * s),
-          border: Border.all(color: context.pal.line, width: 1.8),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10 * s),
-              child: DormImage(
-                dorm.image,
-                width: 92 * s,
-                height: 92 * s,
-              ),
-            ),
-            SizedBox(width: 12 * s),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          dorm.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: headlineStyle(24 * s, weight: FontWeight.w700),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: onSave,
-                        icon: Icon(
-                          saved ? Icons.favorite : Icons.favorite_border,
-                          color: AppColors.red,
-                          size: 28 * s,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    dorm.address,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: bodyStyle(16 * s, weight: FontWeight.w800),
-                  ),
-                  SizedBox(height: 10 * s),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Container(
-                      constraints: BoxConstraints(minWidth: 120 * s),
-                      height: 40 * s,
-                      padding: EdgeInsets.symmetric(horizontal: 12 * s),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.yellow,
-                        borderRadius: BorderRadius.circular(18 * s),
-                        border: Border.all(color: context.pal.line, width: 1.8),
-                      ),
-                      // This box used to be empty: the price never showed.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '₱${formatPeso(dorm.price)} /mo',
-                          style: bodyStyle(15 * s,
-                              color: AppColors.ink, weight: FontWeight.w900),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageCard extends StatelessWidget {
-  final double s;
-  final _ChatPreview data;
-  final VoidCallback onTap;
-
-  const _MessageCard({required this.s, required this.data, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18 * s),
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18 * s),
-          border: Border.all(color: const Color(0xFFFF7373), width: 1.6),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44 * s,
-              height: 44 * s,
-              decoration: BoxDecoration(
-                color: AppColors.blue,
-                borderRadius: BorderRadius.circular(10 * s),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                data.initials,
-                style: bodyStyle(18 * s,
-                    color: AppColors.yellow, weight: FontWeight.w900),
-              ),
-            ),
-            SizedBox(width: 10 * s),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(data.name,
-                      style: bodyStyle(16 * s, weight: FontWeight.w900)),
-                  Text(data.preview,
-                      style: bodyStyle(14 * s,
-                          color: context.pal.soft, weight: FontWeight.w700)),
-                ],
-              ),
-            ),
-            Column(
-              children: [
-                Text(data.time,
-                    style: bodyStyle(13 * s,
-                        color: context.pal.soft, weight: FontWeight.w800)),
-                SizedBox(height: 8 * s),
-                Container(
-                  width: 8 * s,
-                  height: 8 * s,
-                  decoration: const BoxDecoration(
-                    color: AppColors.red,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatPreview {
-  final String initials;
-  final String name;
-  final String preview;
-  final String time;
-
-  const _ChatPreview(this.initials, this.name, this.preview, this.time);
-}
-
-class _EmptyState extends StatelessWidget {
-  final double s;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _EmptyState({
-    required this.s,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(24 * s),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56 * s, color: context.pal.accent),
-            SizedBox(height: 10 * s),
-            Text(title,
-                textAlign: TextAlign.center,
-                style: headlineStyle(22 * s, weight: FontWeight.w700)),
-            SizedBox(height: 6 * s),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: bodyStyle(14 * s,
-                  color: context.pal.muted, weight: FontWeight.w700),
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              SizedBox(height: 14 * s),
-              ElevatedButton(
-                onPressed: onAction,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.blue,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22 * s),
-                  ),
-                ),
-                child: Text(actionLabel!,
-                    style: bodyStyle(14 * s,
-                        color: Colors.white, weight: FontWeight.w900)),
-              ),
-            ],
           ],
         ),
       ),

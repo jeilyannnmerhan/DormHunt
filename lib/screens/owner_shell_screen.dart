@@ -1,6 +1,8 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
@@ -1574,7 +1576,11 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
   /// Photo picked in this form, not uploaded yet.
   PropertyPhoto? _newPhoto;
   String? _photoError;
+  late LatLng _location;
+  final MapController _mapCtrl = MapController();
   bool _saving = false;
+
+  static const _defaultLocation = LatLng(13.7586, 121.0515);
 
   @override
   void initState() {
@@ -1588,6 +1594,7 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
     _roomType = _roomTypes.contains(e?.roomType) ? e!.roomType : 'Bedspace';
     final img = e?.image?.trim();
     _existingImage = (img == null || img.isEmpty) ? null : img;
+    _location = e != null ? LatLng(e.latitude, e.longitude) : _defaultLocation;
     _totalSlots = 4;
     if (e != null) _inclusions.addAll(e.inclusions);
   }
@@ -1599,6 +1606,7 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
     _priceCtrl.dispose();
     _descCtrl.dispose();
     _roomNameCtrl.dispose();
+    _mapCtrl.dispose();
     super.dispose();
   }
 
@@ -1685,6 +1693,8 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
       hostName: host,
       isVerifiedHost: e?.isVerifiedHost ?? false,
       inclusions: _inclusions.toList(),
+      latitude: _location.latitude,
+      longitude: _location.longitude,
       rooms: e?.rooms ??
           [
             Room(
@@ -2083,6 +2093,83 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
         ],
       );
 
+  Widget _locationPicker(double s, {double height = 210}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: height * s,
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: context.pal.fieldFill,
+            borderRadius: BorderRadius.circular(14 * s),
+            border: Border.all(color: _fieldBorder, width: 1.8),
+          ),
+          child: FlutterMap(
+            mapController: _mapCtrl,
+            options: MapOptions(
+              initialCenter: _location,
+              initialZoom: 16,
+              onTap: (_, point) {
+                if (_saving) return;
+                setState(() => _location = point);
+              },
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.dormhunt.app',
+              ),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: _location,
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.topCenter,
+                    child: const Icon(
+                      Icons.location_pin,
+                      size: 44,
+                      color: AppColors.red,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 6 * s),
+        Row(
+          children: [
+            Icon(Icons.pin_drop_outlined, size: 16 * s, color: context.pal.muted),
+            SizedBox(width: 4 * s),
+            Expanded(
+              child: Text(
+                'Tap map to pin (${_location.latitude.toStringAsFixed(5)}, ${_location.longitude.toStringAsFixed(5)})',
+                style: bodyStyle(12 * s,
+                    color: context.pal.muted, weight: FontWeight.w700),
+              ),
+            ),
+            TextButton(
+              onPressed: _saving
+                  ? null
+                  : () {
+                      setState(() => _location = _defaultLocation);
+                      _mapCtrl.move(_defaultLocation, 16);
+                    },
+              child: Text(
+                'Reset',
+                style: bodyStyle(12 * s,
+                    color: context.pal.accent, weight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _submitButton(double s, bool isEdit) => SizedBox(
         width: double.infinity,
         height: 52 * s,
@@ -2168,6 +2255,10 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
         _aboutField(s),
         _gap(s),
         _inclusionsField(s),
+        SizedBox(height: 20 * s),
+        _section(s, 'Dorm Location',
+            subtitle: 'Tap on the map to pin your exact dorm location.'),
+        _locationPicker(s),
         if (!isEdit) ...[
           SizedBox(height: 20 * s),
           _section(s, 'First Room', subtitle: 'You can add more rooms later.'),
@@ -2188,10 +2279,21 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
       children: [
         Expanded(
           flex: 4,
-          child: _card(
-            s,
-            'Property Photo',
-            _photoPicker(s, height: 300),
+          child: Column(
+            children: [
+              _card(
+                s,
+                'Property Photo',
+                _photoPicker(s, height: 260),
+              ),
+              SizedBox(height: 20 * s),
+              _card(
+                s,
+                'Dorm Location',
+                _locationPicker(s, height: 220),
+                subtitle: 'Tap on the map to pin your dorm.',
+              ),
+            ],
           ),
         ),
         SizedBox(width: 24 * s),
