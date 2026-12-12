@@ -90,7 +90,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -185,9 +185,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     return Container(
       padding: EdgeInsets.all(12 * s),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: context.pal.card,
         borderRadius: BorderRadius.circular(16 * s),
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,7 +203,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                     SizedBox(height: 2 * s),
                     Text(subtitle,
                         style: bodyStyle(13 * s,
-                            color: AppColors.slate, weight: FontWeight.w700)),
+                            color: context.pal.slate, weight: FontWeight.w700)),
                   ],
                 ),
               ),
@@ -217,7 +217,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
               'Requested ${_date(r.createdAt)}',
               if (r.moveInDate != null) 'Move-in ${_date(r.moveInDate!)}',
             ].join('   '),
-            style: bodyStyle(12 * s, color: Colors.black54, weight: FontWeight.w700),
+            style: bodyStyle(12 * s, color: context.pal.muted, weight: FontWeight.w700),
           ),
           if (r.note.isNotEmpty) ...[
             SizedBox(height: 6 * s),
@@ -291,7 +291,12 @@ class _StatusChip extends StatelessWidget {
       ReservationStatus.approved => (AppColors.blue, Colors.white),
       ReservationStatus.pending => (AppColors.yellow, AppColors.ink),
       ReservationStatus.declined => (AppColors.red, Colors.white),
-      _ => (const Color(0xFFE5E7EB), AppColors.slate),
+      _ => (
+        Theme.of(context).brightness == Brightness.dark
+            ? context.pal.fieldFill
+            : const Color(0xFFE5E7EB),
+        context.pal.slate
+      ),
     };
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 3 * s),
@@ -330,7 +335,7 @@ class _Empty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56 * s, color: AppColors.blue),
+            Icon(icon, size: 56 * s, color: context.pal.accent),
             SizedBox(height: 10 * s),
             Text(title,
                 textAlign: TextAlign.center,
@@ -339,7 +344,7 @@ class _Empty extends StatelessWidget {
             Text(subtitle,
                 textAlign: TextAlign.center,
                 style: bodyStyle(14 * s,
-                    color: Colors.black54, weight: FontWeight.w700)),
+                    color: context.pal.muted, weight: FontWeight.w700)),
             if (actionLabel != null && onAction != null) ...[
               SizedBox(height: 14 * s),
               ElevatedButton(

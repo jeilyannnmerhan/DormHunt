@@ -1,9 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
 /// Shows a dorm photo. The `image` column can hold a bundled asset path
-/// (assets/images/...) or a full https:// URL, so pick the right loader.
+/// (assets/images/...), a full https:// URL or a data: URI, so pick the right loader.
 /// `Image.asset` with a URL (or a missing asset) used to throw and show a
 /// red error box.
 class DormImage extends StatelessWidget {
@@ -23,14 +25,28 @@ class DormImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final src = (source ?? '').trim();
-    if (src.isEmpty) return _placeholder();
+    if (src.isEmpty) return _placeholder(context);
+    if (src.startsWith('data:image')) {
+      // Photos picked in local demo mode are stored as base64 text.
+      try {
+        return Image.memory(
+          base64Decode(src.substring(src.indexOf(',') + 1)),
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (_, __, ___) => _placeholder(context),
+        );
+      } catch (_) {
+        return _placeholder(context);
+      }
+    }
     if (src.startsWith('http://') || src.startsWith('https://')) {
       return Image.network(
         src,
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (_, __, ___) => _placeholder(),
+        errorBuilder: (_, __, ___) => _placeholder(context),
       );
     }
     return Image.asset(
@@ -38,17 +54,17 @@ class DormImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
-      errorBuilder: (_, __, ___) => _placeholder(),
+      errorBuilder: (_, __, ___) => _placeholder(context),
     );
   }
 
-  Widget _placeholder() => Container(
+  Widget _placeholder(BuildContext context) => Container(
         width: width,
         height: height,
-        color: AppColors.fieldFill,
+        color: context.pal.fieldFill,
         alignment: Alignment.center,
-        child: const Icon(Icons.home_work_outlined,
-            size: 36, color: AppColors.darkBlue),
+        child: Icon(Icons.home_work_outlined,
+            size: 36, color: context.pal.deep),
       );
 }
 

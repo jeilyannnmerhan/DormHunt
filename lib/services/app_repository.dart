@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -362,6 +363,28 @@ class AppRepository {
   /// Cloud: insert/update one property (and its rooms). Returns the saved
   /// dorm with real ids. Throws on failure so the caller can show an error.
   static Future<Dorm> saveProperty(Dorm dorm) => CloudRepository.saveDorm(dorm);
+
+  /// Stores a picked dorm photo and returns the value for `Dorm.image`.
+  /// Cloud: uploads to Supabase Storage and returns the public URL.
+  /// Local demo mode: returns a small base64 data URI.
+  static Future<String> uploadPropertyPhoto(
+    Uint8List bytes, {
+    required String extension,
+    required String contentType,
+  }) async {
+    if (isCloud) {
+      return CloudRepository.uploadDormPhoto(
+        bytes,
+        extension: extension,
+        contentType: contentType,
+      );
+    }
+    if (bytes.length > 700 * 1024) {
+      throw StateError('Demo mode can only keep photos under 700 KB. '
+          'Choose a smaller photo or sign in with Supabase.');
+    }
+    return 'data:$contentType;base64,${base64Encode(bytes)}';
+  }
 
   static Future<void> deleteProperty(Dorm dorm) async {
     if (dorm.id.isNotEmpty) await CloudRepository.deleteDorm(dorm.id);

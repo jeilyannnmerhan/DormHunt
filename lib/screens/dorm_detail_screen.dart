@@ -94,7 +94,7 @@ class DormDetailScreen extends StatelessWidget {
     final request = await showModalBottomSheet<_ReserveRequest>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -123,7 +123,7 @@ class DormDetailScreen extends StatelessWidget {
     final wide = isWide(context);
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: wide ? Colors.white : const Color(0xFF0D0D0D),
+      backgroundColor: wide ? context.pal.bg : const Color(0xFF0D0D0D),
       body: SafeArea(
         child: wide ? _wide(context, s) : _narrow(context, s),
       ),
@@ -137,7 +137,7 @@ class DormDetailScreen extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28 * s),
         child: Container(
-          color: Colors.white,
+          color: context.pal.surface,
           child: Column(
             children: [
               Expanded(
@@ -263,7 +263,7 @@ class DormDetailScreen extends StatelessWidget {
                                               style: TextStyle(
                                                   fontSize: 14 * t,
                                                   height: 1.5,
-                                                  color: AppColors.slate),
+                                                  color: context.pal.slate),
                                             ),
                                           ],
                                         ],
@@ -280,17 +280,17 @@ class DormDetailScreen extends StatelessWidget {
                                           const SizedBox(height: 10),
                                           Row(
                                             children: [
-                                              const Icon(
+                                              Icon(
                                                   Icons.location_on_outlined,
                                                   size: 20,
-                                                  color: AppColors.slate),
+                                                  color: context.pal.slate),
                                               const SizedBox(width: 6),
                                               Expanded(
                                                 child: Text(
                                                   dorm.address,
                                                   style: TextStyle(
                                                       fontSize: 14 * t,
-                                                      color: AppColors.slate),
+                                                      color: context.pal.slate),
                                                 ),
                                               ),
                                             ],
@@ -360,11 +360,12 @@ class DormDetailScreen extends StatelessWidget {
 
 // ================= Pieces =================
 
-BoxDecoration _panel({Color fill = AppColors.fieldFill, double r = 14}) =>
+BoxDecoration _panel(BuildContext context,
+        {Color? fill, double r = 14}) =>
     BoxDecoration(
-      color: fill,
+      color: fill ?? context.pal.fieldFill,
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: AppColors.darkBlue, width: 1.5),
+      border: Border.all(color: context.pal.outline, width: 1.5),
     );
 
 class _Hero extends StatelessWidget {
@@ -423,7 +424,7 @@ class _Hero extends StatelessWidget {
               top: 10 * s,
               right: 10 * s,
               child: Material(
-                color: Colors.white,
+                color: context.pal.surface,
                 shape: const CircleBorder(),
                 elevation: 2,
                 child: InkWell(
@@ -432,7 +433,7 @@ class _Hero extends StatelessWidget {
                   child: Padding(
                     padding: EdgeInsets.all(8 * s),
                     child: Icon(Icons.arrow_back,
-                        size: 20 * s, color: AppColors.darkBlue),
+                        size: 20 * s, color: context.pal.deep),
                   ),
                 ),
               ),
@@ -460,16 +461,16 @@ class _Pill extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 4 * s),
       decoration: BoxDecoration(
-        color: filled ? AppColors.blue : Colors.white,
+        color: filled ? AppColors.blue : context.pal.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.blue, width: 1.2),
+        border: Border.all(color: context.pal.accent, width: 1.2),
       ),
       child: Text(
         text,
         style: TextStyle(
           fontSize: 11 * s,
           fontWeight: FontWeight.w500,
-          color: filled ? Colors.white : AppColors.blue,
+          color: filled ? Colors.white : context.pal.accent,
         ),
       ),
     );
@@ -490,7 +491,7 @@ class _TitleRow extends StatelessWidget {
       style: TextStyle(
         fontSize: (stacked ? 24 : 26) * s,
         fontWeight: FontWeight.w800,
-        color: AppColors.ink,
+        color: context.pal.ink,
       ),
     );
     final price = Container(
@@ -498,7 +499,7 @@ class _TitleRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.yellow,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: Text(
         '₱${_fmt(dorm.price)} /month',
@@ -540,7 +541,7 @@ class _HostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.all(12 * s),
-      decoration: _panel(),
+      decoration: _panel(context),
       child: Row(
         children: [
           CircleAvatar(
@@ -556,9 +557,9 @@ class _HostCard extends StatelessWidget {
                 Container(
                   width: double.infinity,
                   padding: EdgeInsets.only(bottom: 3 * s),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
-                        bottom: BorderSide(color: AppColors.darkBlue, width: 1)),
+                        bottom: BorderSide(color: context.pal.outline, width: 1)),
                   ),
                   child: Text(
                     dorm.hostName,
@@ -567,7 +568,7 @@ class _HostCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15 * s,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.darkBlue,
+                      color: context.pal.deep,
                     ),
                   ),
                 ),
@@ -576,7 +577,7 @@ class _HostCard extends StatelessWidget {
                   dorm.isVerifiedHost
                       ? 'Dorm Owner  •  Verified Host'
                       : 'Dorm Owner',
-                  style: TextStyle(fontSize: 12 * s, color: AppColors.slate),
+                  style: TextStyle(fontSize: 12 * s, color: context.pal.slate),
                 ),
               ],
             ),
@@ -598,7 +599,7 @@ class _SectionTitle extends StatelessWidget {
         style: TextStyle(
           fontSize: 16 * s,
           fontWeight: FontWeight.w700,
-          color: AppColors.ink,
+          color: context.pal.ink,
         ),
       );
 }
@@ -608,15 +609,15 @@ class _Inclusions extends StatelessWidget {
   final double s;
   const _Inclusions({required this.dorm, required this.s});
 
-  Widget _chip(String item) {
+  Widget _chip(BuildContext context, String item) {
     return Container(
       constraints: BoxConstraints(minHeight: 52 * s),
       alignment: Alignment.center,
       padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 8 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: Text(
         item,
@@ -624,7 +625,7 @@ class _Inclusions extends StatelessWidget {
         style: TextStyle(
           fontSize: 13 * s,
           fontWeight: FontWeight.w500,
-          color: AppColors.ink,
+          color: context.pal.ink,
         ),
       ),
     );
@@ -645,10 +646,10 @@ class _Inclusions extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _chip(items[i])),
+                Expanded(child: _chip(context, items[i])),
                 SizedBox(width: gap),
                 Expanded(
-                  child: second != null ? _chip(second) : const SizedBox(),
+                  child: second != null ? _chip(context, second) : const SizedBox(),
                 ),
               ],
             ),
@@ -684,7 +685,7 @@ class _Availability extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(12 * s),
-      decoration: _panel(r: 16),
+      decoration: _panel(context, r: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -699,7 +700,7 @@ class _Availability extends StatelessWidget {
                 notice!,
                 style: TextStyle(
                   fontSize: 12 * s,
-                  color: AppColors.slate,
+                  color: context.pal.slate,
                   fontStyle: FontStyle.italic,
                 ),
               ),
@@ -739,9 +740,9 @@ class _RoomRow extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 10 * s),
       padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: Row(
         children: [
@@ -756,13 +757,13 @@ class _RoomRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13 * s,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.pal.ink,
                   ),
                 ),
                 SizedBox(height: 3 * s),
                 Text(
                   '${room.capacityLabel}  |  ₱${_fmt(room.price)} / month',
-                  style: TextStyle(fontSize: 11.5 * s, color: AppColors.slate),
+                  style: TextStyle(fontSize: 11.5 * s, color: context.pal.slate),
                 ),
               ],
             ),
@@ -779,7 +780,7 @@ class _RoomRow extends StatelessWidget {
                   child: TextButton(
                     onPressed: onReserve,
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.blue,
+                      foregroundColor: context.pal.accent,
                       padding: EdgeInsets.symmetric(horizontal: 10 * s),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -790,7 +791,7 @@ class _RoomRow extends StatelessWidget {
                         fontSize: 12.5 * s,
                         fontWeight: FontWeight.w800,
                         decoration: TextDecoration.underline,
-                        decorationColor: AppColors.blue,
+                        decorationColor: context.pal.accent,
                       ),
                     ),
                   ),
@@ -868,11 +869,11 @@ class _ReserveSheetState extends State<_ReserveSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Reserve ${room.name}',
-              style: headlineStyle(22 * s, color: AppColors.darkBlue)),
+              style: headlineStyle(22 * s, color: context.pal.deep)),
           SizedBox(height: 4 * s),
           Text(
             '${widget.dorm.name}  |  ${room.capacityLabel}  |  ₱${_fmt(room.price)} / month',
-            style: TextStyle(fontSize: 13 * s, color: AppColors.slate),
+            style: TextStyle(fontSize: 13 * s, color: context.pal.slate),
           ),
           SizedBox(height: 16 * s),
           OutlinedButton.icon(
@@ -882,8 +883,8 @@ class _ReserveSheetState extends State<_ReserveSheet> {
                 ? 'Add a move-in date (optional)'
                 : 'Move-in: ${_dateLabel(_moveIn!)}'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.blue,
-              side: const BorderSide(color: AppColors.darkBlue, width: 1.5),
+              foregroundColor: context.pal.accent,
+              side: BorderSide(color: context.pal.outline, width: 1.5),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
               padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
@@ -898,17 +899,17 @@ class _ReserveSheetState extends State<_ReserveSheet> {
             decoration: InputDecoration(
               hintText: 'Message to the owner (optional)',
               filled: true,
-              fillColor: AppColors.fieldFill,
+              fillColor: context.pal.fieldFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.darkBlue, width: 1.5),
+                borderSide: BorderSide(color: context.pal.outline, width: 1.5),
               ),
             ),
           ),
           SizedBox(height: 4 * s),
           Text(
             'The owner confirms or declines your request. Your slot is held once it\'s approved.',
-            style: TextStyle(fontSize: 12 * s, color: Colors.black54),
+            style: TextStyle(fontSize: 12 * s, color: context.pal.muted),
           ),
           SizedBox(height: 14 * s),
           SizedBox(
@@ -942,11 +943,11 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final filled =
         room.status == RoomStatus.limited || room.status == RoomStatus.full;
-    final color = filled ? AppColors.red : AppColors.blue;
+    final color = filled ? AppColors.red : context.pal.accent;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 3 * s),
       decoration: BoxDecoration(
-        color: filled ? AppColors.red : Colors.white,
+        color: filled ? AppColors.red : context.pal.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color, width: 1.2),
       ),
@@ -955,7 +956,7 @@ class _StatusBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 10.5 * s,
           fontWeight: FontWeight.w500,
-          color: filled ? Colors.white : AppColors.blue,
+          color: filled ? Colors.white : context.pal.accent,
         ),
       ),
     );
@@ -974,8 +975,8 @@ class _MapPlaceholder extends StatelessWidget {
       height: 120 * s,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        color: context.pal.surface,
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: FlutterMap(
         options: MapOptions(
@@ -1012,8 +1013,8 @@ class _MapFill extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 180),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.darkBlue, width: 1.5),
+        color: context.pal.surface,
+        border: Border.all(color: context.pal.outline, width: 1.5),
       ),
       child: FlutterMap(
         options: MapOptions(
@@ -1150,7 +1151,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     Container(
                       padding: EdgeInsets.all(12 * s),
-                      decoration: _panel(),
+                      decoration: _panel(context),
                       child: Text(
                         AppRepository.isCloud
                             ? '${widget.dorm.name} is a demo listing without an '
@@ -1195,7 +1196,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               hintText: 'Type a message',
                               counterText: '',
                               filled: true,
-                              fillColor: AppColors.fieldFill,
+                              fillColor: context.pal.fieldFill,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(24),
                                 borderSide: BorderSide.none,

@@ -1,4 +1,6 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
@@ -124,27 +126,37 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
         ? (await AppRepository.getProfile(true))['name']
         : null;
     if (!mounted) return;
-    final property = await Navigator.of(context).push<Dorm>(
+    // The form saves by itself (so it can show progress and keep the
+    // owner's input if something fails) and closes when it succeeds.
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => OwnerPropertyFormScreen(
           existing: existing,
           defaultHostName: ownerName,
+          onSave: (dorm, photo) => _savePropertyFromForm(existing, dorm, photo),
         ),
       ),
     );
-    if (property == null || !mounted) return;
+  }
+
+  /// Uploads the new photo (if any), then saves the property. Throws on
+  /// failure so the form can show the error and stay open.
+  Future<void> _savePropertyFromForm(
+      Dorm? existing, Dorm dorm, PropertyPhoto? photo) async {
+    var property = dorm;
+    if (photo != null) {
+      final url = await AppRepository.uploadPropertyPhoto(
+        photo.bytes,
+        extension: photo.extension,
+        contentType: photo.contentType,
+      );
+      property = property.copyWith(image: url);
+    }
     if (AppRepository.isCloud) {
-      try {
-        await AppRepository.saveProperty(property);
-        await _loadProperties();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Could not save property. ${CloudRepository.describe(e)}'),
-          ));
-        }
-      }
+      await AppRepository.saveProperty(property);
+      await _loadProperties();
     } else {
+      if (!mounted) return;
       setState(() {
         if (existing == null) {
           _properties.add(property);
@@ -205,7 +217,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                 width: 200,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.pal.surface,
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: const [
                     BoxShadow(
@@ -261,7 +273,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.blue),
+            Icon(icon, color: context.pal.accent),
             const SizedBox(width: 10),
             Text(title, style: bodyStyle(15, weight: FontWeight.w800)),
           ],
@@ -274,7 +286,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: _tab == 0 ? _roomsBody(s) : _inquiriesBody(s),
       bottomNavigationBar: _bottomNav(s),
     );
@@ -402,17 +414,17 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                           ),
                           TextButton.icon(
                             onPressed: () => _showPropertyDialog(),
-                            icon: const Icon(Icons.add, color: AppColors.blue),
+                            icon: Icon(Icons.add, color: context.pal.accent),
                             label: Text('Add',
                                 style: bodyStyle(14 * s,
-                                    color: AppColors.blue,
+                                    color: context.pal.accent,
                                     weight: FontWeight.w900)),
                           ),
                         ],
                       ),
                       Text('Edit status to sync live with students',
                           style: bodyStyle(13 * s,
-                              color: Colors.black54,
+                              color: context.pal.muted,
                               weight: FontWeight.w700)),
                       SizedBox(height: 10 * s),
                       if (_properties.isNotEmpty)
@@ -421,10 +433,10 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                               child: Container(
                                 padding: EdgeInsets.all(10 * s),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: context.pal.surface,
                                   borderRadius: BorderRadius.circular(14 * s),
                                   border: Border.all(
-                                      color: AppColors.line, width: 1.6),
+                                      color: context.pal.line, width: 1.6),
                                 ),
                                 child: Row(
                                   children: [
@@ -438,7 +450,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                                                   weight: FontWeight.w900)),
                                           Text(property.address,
                                               style: bodyStyle(12 * s,
-                                                  color: Colors.black54,
+                                                  color: context.pal.muted,
                                                   weight: FontWeight.w700)),
                                         ],
                                       ),
@@ -447,8 +459,8 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                                       tooltip: 'Edit property',
                                       onPressed: () =>
                                           _showPropertyDialog(existing: property),
-                                      icon: const Icon(Icons.edit_outlined,
-                                          color: AppColors.blue),
+                                      icon: Icon(Icons.edit_outlined,
+                                          color: context.pal.accent),
                                     ),
                                     IconButton(
                                       tooltip: 'Delete property',
@@ -477,19 +489,19 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
     return Container(
       height: 88 * s,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(14 * s),
-        border: Border.all(color: AppColors.line, width: 1.7),
+        border: Border.all(color: context.pal.line, width: 1.7),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(value,
               style: headlineStyle(36 * s,
-                  color: Colors.black, weight: FontWeight.w700)),
+                  color: context.pal.ink, weight: FontWeight.w700)),
           Text(label,
               style: bodyStyle(14 * s,
-                  color: Colors.black87,
+                  color: context.pal.soft,
                   weight: outlined ? FontWeight.w800 : FontWeight.w700)),
         ],
       ),
@@ -500,9 +512,9 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
     return Container(
       padding: EdgeInsets.all(10 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(14 * s),
-        border: Border.all(color: AppColors.line, width: 1.6),
+        border: Border.all(color: context.pal.line, width: 1.6),
       ),
       child: Row(
         children: [
@@ -523,21 +535,21 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: bodyStyle(16 * s, weight: FontWeight.w900)),
-                Text('${room.capacityLabel}  |  â‚±${formatPeso(room.price)} / month',
+                Text('${room.capacityLabel}  |  \u20B1${formatPeso(room.price)} / month',
                     style: bodyStyle(13 * s,
-                        color: Colors.black87, weight: FontWeight.w700)),
+                        color: context.pal.soft, weight: FontWeight.w700)),
                 SizedBox(height: 6 * s),
                 Row(
                   children: [
                     Text('Status:',
                         style: bodyStyle(14 * s,
-                            color: Colors.black87, weight: FontWeight.w900)),
+                            color: context.pal.soft, weight: FontWeight.w900)),
                     SizedBox(width: 6 * s),
                     Container(
                       padding:
                           EdgeInsets.symmetric(horizontal: 10 * s, vertical: 2 * s),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.pal.surface,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(color: const Color(0xFF7CB2FF), width: 1.2),
                       ),
@@ -546,7 +558,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                             ? 'Full'
                             : '${room.availableSlots}/${room.totalSlots} free',
                         style: bodyStyle(12 * s,
-                            color: AppColors.blue, weight: FontWeight.w900),
+                            color: context.pal.accent, weight: FontWeight.w900),
                       ),
                     ),
                   ],
@@ -569,7 +581,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8 * s),
-                side: const BorderSide(color: AppColors.line, width: 1.4),
+                side: BorderSide(color: context.pal.line, width: 1.4),
               ),
             ),
             child: Text('Edit',
@@ -690,9 +702,9 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
 
   Widget _bottomNav(double s) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFD9DFE9), width: 1.5)),
+      decoration: BoxDecoration(
+        color: context.pal.surface,
+        border: Border(top: BorderSide(color: context.pal.divider, width: 1.5)),
       ),
       child: SafeArea(
         top: false,
@@ -730,7 +742,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                 children: [
                   Icon(icon,
                       size: 30 * s,
-                      color: selected ? AppColors.blue : AppColors.darkBlue),
+                      color: selected ? context.pal.accent : context.pal.deep),
                   if (badge != null && badge > 0)
                     Positioned(
                       right: -8,
@@ -745,7 +757,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
               Text(
                 label,
                 style: bodyStyle(12 * s,
-                    color: selected ? AppColors.blue : Colors.black,
+                    color: selected ? context.pal.accent : context.pal.ink,
                     weight: selected ? FontWeight.w900 : FontWeight.w800),
               ),
             ],
@@ -850,7 +862,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -893,7 +905,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
                         tooltip: 'Close',
                         onPressed: () => Navigator.of(context).pop(),
                         icon: Icon(Icons.close,
-                            color: AppColors.blue, size: 30 * s),
+                            color: context.pal.accent, size: 30 * s),
                       ),
                     ],
                   ),
@@ -981,7 +993,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
       style: bodyStyle(16 * s, weight: FontWeight.w900),
       decoration: InputDecoration(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: context.pal.surface,
         contentPadding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12 * s),
@@ -989,7 +1001,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12 * s),
-          borderSide: const BorderSide(color: AppColors.blue, width: 2),
+          borderSide: BorderSide(color: context.pal.accent, width: 2),
         ),
       ),
     );
@@ -1005,17 +1017,17 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
         height: 44 * s,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? activeColor : Colors.white,
+          color: selected ? activeColor : context.pal.surface,
           borderRadius: BorderRadius.circular(12 * s),
           border: Border.all(
-            color: red ? AppColors.red : AppColors.darkBlue,
+            color: red ? AppColors.red : context.pal.deep,
             width: 2,
           ),
         ),
         child: Text(
           label,
           style: bodyStyle(16 * s,
-              color: selected ? Colors.white : AppColors.ink,
+              color: selected ? Colors.white : context.pal.ink,
               weight: FontWeight.w900),
         ),
       ),
@@ -1038,7 +1050,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
             width: double.infinity,
             padding: EdgeInsets.symmetric(vertical: 6 * s),
             decoration: BoxDecoration(
-              color: const Color(0xFFF9FBFF),
+              color: context.pal.card,
               borderRadius: BorderRadius.only(
                 topLeft: Radius.circular(10 * s),
                 topRight: Radius.circular(10 * s),
@@ -1078,7 +1090,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
         width: 24 * s,
         height: 24 * s,
         decoration: BoxDecoration(
-          border: Border.all(color: AppColors.line, width: 1.4),
+          border: Border.all(color: context.pal.line, width: 1.4),
           shape: BoxShape.circle,
         ),
         child: Icon(icon, size: 14 * s),
@@ -1174,7 +1186,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -1203,7 +1215,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
               margin: EdgeInsets.symmetric(horizontal: 14 * s),
               padding: EdgeInsets.symmetric(horizontal: 16 * s, vertical: 14 * s),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.pal.surface,
                 borderRadius: BorderRadius.circular(18 * s),
                 boxShadow: const [
                   BoxShadow(
@@ -1220,11 +1232,11 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     backgroundColor: AppColors.blue,
                     child: CircleAvatar(
                       radius: 30 * s,
-                      backgroundColor: Colors.white,
+                      backgroundColor: context.pal.surface,
                       child: Text(
                           AppRepository.initialsFor(name: _name, email: _email),
                           style: bodyStyle(22 * s,
-                              color: AppColors.blue, weight: FontWeight.w900)),
+                              color: context.pal.accent, weight: FontWeight.w900)),
                     ),
                   ),
                   SizedBox(height: 10 * s),
@@ -1245,7 +1257,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                         ),
                         SizedBox(width: 6 * s),
                         Icon(Icons.edit_outlined,
-                            size: 18 * s, color: AppColors.blue),
+                            size: 18 * s, color: context.pal.accent),
                       ],
                     ),
                   ),
@@ -1256,10 +1268,11 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.yellow,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: AppColors.blue, width: 1.3),
+                      border: Border.all(color: context.pal.accent, width: 1.3),
                     ),
                     child: Text('Owner',
-                        style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        style: bodyStyle(14 * s,
+                            color: AppColors.ink, weight: FontWeight.w900)),
                   ),
                 ],
               ),
@@ -1280,7 +1293,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     child: Container(
                     padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.pal.surface,
                       borderRadius: BorderRadius.circular(18 * s),
                       border: Border.all(color: const Color(0xFFFF8C8C), width: 2),
                     ),
@@ -1290,7 +1303,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                           width: 32 * s,
                           height: 32 * s,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFE6E6),
+                            color: context.pal.redTint,
                             borderRadius: BorderRadius.circular(8 * s),
                           ),
                           child: Icon(Icons.home, color: AppColors.red, size: 20 * s),
@@ -1304,7 +1317,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                                   style: bodyStyle(16 * s, weight: FontWeight.w900)),
                               Text('Manage your listings',
                                   style: bodyStyle(14 * s,
-                                      color: Colors.black54, weight: FontWeight.w700)),
+                                      color: context.pal.muted, weight: FontWeight.w700)),
                             ],
                           ),
                         ),
@@ -1326,7 +1339,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F8FF),
+        color: context.pal.card,
         borderRadius: BorderRadius.circular(18 * s),
         border: Border.all(color: const Color(0xFF80B1F7), width: 2),
       ),
@@ -1348,7 +1361,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
               children: [
                 Text(title,
                     style: bodyStyle(14 * s,
-                        color: Colors.black54, weight: FontWeight.w800)),
+                        color: context.pal.muted, weight: FontWeight.w800)),
                 Text(value, style: bodyStyle(16 * s, weight: FontWeight.w900)),
               ],
             ),
@@ -1399,7 +1412,7 @@ class _OwnerInquiryCard extends StatelessWidget {
                 Text(data.name, style: bodyStyle(16 * s, weight: FontWeight.w900)),
                 Text(data.preview,
                     style: bodyStyle(14 * s,
-                        color: Colors.black87, weight: FontWeight.w700)),
+                        color: context.pal.soft, weight: FontWeight.w700)),
               ],
             ),
           ),
@@ -1407,7 +1420,7 @@ class _OwnerInquiryCard extends StatelessWidget {
             children: [
               Text(data.time,
                   style: bodyStyle(13 * s,
-                      color: Colors.black87, weight: FontWeight.w800)),
+                      color: context.pal.soft, weight: FontWeight.w800)),
               SizedBox(height: 8 * s),
               if (unread)
                 Container(
@@ -1472,7 +1485,7 @@ class _OwnerEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56 * s, color: AppColors.blue),
+            Icon(icon, size: 56 * s, color: context.pal.accent),
             SizedBox(height: 10 * s),
             Text(title,
                 textAlign: TextAlign.center,
@@ -1482,7 +1495,7 @@ class _OwnerEmptyState extends StatelessWidget {
               subtitle,
               textAlign: TextAlign.center,
               style: bodyStyle(14 * s,
-                  color: Colors.black54, weight: FontWeight.w700),
+                  color: context.pal.muted, weight: FontWeight.w700),
             ),
             if (action != null) ...[
               SizedBox(height: 14 * s),
@@ -1495,13 +1508,33 @@ class _OwnerEmptyState extends StatelessWidget {
   }
 }
 
+/// A photo the owner picked in the form, waiting to be uploaded.
+class PropertyPhoto {
+  final Uint8List bytes;
+  final String extension; // jpg, png or webp
+  final String contentType;
+
+  const PropertyPhoto({
+    required this.bytes,
+    required this.extension,
+    required this.contentType,
+  });
+}
+
 class OwnerPropertyFormScreen extends StatefulWidget {
   final Dorm? existing;
   final String? defaultHostName;
+
+  /// Saves the property (and uploads the photo). The form shows a spinner
+  /// while this runs, closes when it succeeds and stays open with the
+  /// error message when it throws.
+  final Future<void> Function(Dorm dorm, PropertyPhoto? photo) onSave;
+
   const OwnerPropertyFormScreen({
     super.key,
     this.existing,
     this.defaultHostName,
+    required this.onSave,
   });
 
   @override
@@ -1510,24 +1543,9 @@ class OwnerPropertyFormScreen extends StatefulWidget {
 }
 
 class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _addressCtrl;
-  late final TextEditingController _priceCtrl;
-  late final TextEditingController _roomTypeCtrl;
-  late final TextEditingController _descCtrl;
-  late final TextEditingController _imageUrlCtrl;
-  late final TextEditingController _roomNameCtrl;
-  late int _totalSlots;
-  String? _selectedImage;
-  final Set<String> _inclusions = {};
-
+  static const _maxPhotoBytes = 5 * 1024 * 1024;
+  static const _fieldBorder = Color(0xFF6DA4F5);
   static const _roomTypes = ['Bedspace', 'Shared', 'Single'];
-  static const _samplePhotos = [
-    'assets/images/dorm1.jpg',
-    'assets/images/dorm2.jpg',
-    'assets/images/dorm3.jpg',
-  ];
   static const _inclusionOptions = [
     'Air conditioned Rooms',
     '24/7 CCTV',
@@ -1539,6 +1557,25 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
     'Electric Fan',
   ];
 
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _addressCtrl;
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _descCtrl;
+  late final TextEditingController _roomNameCtrl;
+  late int _totalSlots;
+  late String _roomType;
+  final Set<String> _inclusions = {};
+
+  /// Photo already saved on the property (asset path or URL). Null when
+  /// there is none or the owner removed it.
+  String? _existingImage;
+
+  /// Photo picked in this form, not uploaded yet.
+  PropertyPhoto? _newPhoto;
+  String? _photoError;
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
@@ -1546,18 +1583,11 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _addressCtrl = TextEditingController(text: e?.address ?? '');
     _priceCtrl = TextEditingController(text: e != null ? '${e.price}' : '');
-    _roomTypeCtrl = TextEditingController(text: e?.roomType ?? 'Bedspace');
     _descCtrl = TextEditingController(text: e?.description ?? '');
-    final existingImg = e?.image?.trim();
-    _selectedImage = (existingImg != null && existingImg.isNotEmpty)
-        ? existingImg
-        : null;
-    _imageUrlCtrl = TextEditingController(
-      text: (_selectedImage != null && _selectedImage!.startsWith('http'))
-          ? _selectedImage!
-          : '',
-    );
     _roomNameCtrl = TextEditingController();
+    _roomType = _roomTypes.contains(e?.roomType) ? e!.roomType : 'Bedspace';
+    final img = e?.image?.trim();
+    _existingImage = (img == null || img.isEmpty) ? null : img;
     _totalSlots = 4;
     if (e != null) _inclusions.addAll(e.inclusions);
   }
@@ -1567,20 +1597,68 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
     _nameCtrl.dispose();
     _addressCtrl.dispose();
     _priceCtrl.dispose();
-    _roomTypeCtrl.dispose();
     _descCtrl.dispose();
-    _imageUrlCtrl.dispose();
     _roomNameCtrl.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  // ------------------------------------------------------------- photo
+
+  Future<void> _pickPhoto() async {
+    if (_saving) return;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 82,
+      );
+      if (file == null) return; // cancelled
+      final ext = file.name.contains('.')
+          ? file.name.split('.').last.toLowerCase()
+          : '';
+      final contentType = switch (ext) {
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => null,
+      };
+      if (contentType == null) {
+        setState(() => _photoError = 'Please choose a JPG, PNG or WebP photo.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _maxPhotoBytes) {
+        setState(() => _photoError = 'That photo is too large. Maximum is 5 MB.');
+        return;
+      }
+      setState(() {
+        _photoError = null;
+        _newPhoto = PropertyPhoto(
+          bytes: bytes,
+          extension: ext == 'jpeg' ? 'jpg' : ext,
+          contentType: contentType,
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _photoError = 'Could not open the photo. Please try again.');
+    }
+  }
+
+  void _removePhoto() => setState(() {
+        _newPhoto = null;
+        _existingImage = null;
+        _photoError = null;
+      });
+
+  // ------------------------------------------------------------ submit
+
+  Future<void> _submit() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     final price = int.parse(_priceCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''));
     final name = _nameCtrl.text.trim();
-    final address = _addressCtrl.text.trim();
-    final roomType =
-        _roomTypeCtrl.text.trim().isEmpty ? 'Bedspace' : _roomTypeCtrl.text.trim();
     final desc = _descCtrl.text.trim().isEmpty
         ? 'Dormitory managed by this owner.'
         : _descCtrl.text.trim();
@@ -1597,10 +1675,11 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
       id: e?.id ?? '',
       ownerId: e?.ownerId ?? '',
       name: name,
-      address: address,
+      address: _addressCtrl.text.trim(),
       price: price,
-      roomType: roomType,
-      image: _selectedImage,
+      roomType: _roomType,
+      // A newly picked photo is uploaded by onSave and replaces this.
+      image: _newPhoto != null ? e?.image : _existingImage,
       description: desc,
       slotsAvailable: e?.slotsAvailable ?? _totalSlots,
       hostName: host,
@@ -1610,7 +1689,7 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
           [
             Room(
               name: roomLabel,
-              capacityLabel: '$_totalSlots pax $roomType',
+              capacityLabel: '$_totalSlots pax $_roomType',
               price: price,
               availableSlots: _totalSlots,
               totalSlots: _totalSlots,
@@ -1618,23 +1697,38 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
             ),
           ],
     );
-    Navigator.of(context).pop(dorm);
+
+    setState(() => _saving = true);
+    try {
+      await widget.onSave(dorm, _newPhoto);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(CloudRepository.describe(err))),
+      );
+    }
   }
+
+  // ---------------------------------------------------------------- UI
 
   InputDecoration _inputDeco(double s, String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: bodyStyle(14 * s, color: Colors.black38, weight: FontWeight.w700),
+        hintStyle:
+            bodyStyle(14 * s, color: context.pal.hint, weight: FontWeight.w700),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: context.pal.surface,
         contentPadding:
             EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12 * s),
-          borderSide: const BorderSide(color: Color(0xFF6DA4F5), width: 1.8),
+          borderSide: const BorderSide(color: _fieldBorder, width: 1.8),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12 * s),
-          borderSide: const BorderSide(color: AppColors.blue, width: 2),
+          borderSide: BorderSide(color: context.pal.accent, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12 * s),
@@ -1646,318 +1740,540 @@ class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
         ),
       );
 
+  Widget _section(double s, String title, {String? subtitle}) => Padding(
+        padding: EdgeInsets.only(bottom: 10 * s),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title,
+                style: headlineStyle(18 * s, weight: FontWeight.w700)),
+            if (subtitle != null)
+              Padding(
+                padding: EdgeInsets.only(top: 3 * s),
+                child: Text(subtitle,
+                    style: bodyStyle(13 * s,
+                        color: context.pal.muted, weight: FontWeight.w700)),
+              ),
+          ],
+        ),
+      );
+
+  Widget _label(double s, String text, {bool required = false}) => Padding(
+        padding: EdgeInsets.only(bottom: 6 * s),
+        child: Text.rich(
+          TextSpan(
+            text: text,
+            style: bodyStyle(14 * s, weight: FontWeight.w900),
+            children: [
+              if (required)
+                TextSpan(
+                  text: ' *',
+                  style: bodyStyle(14 * s,
+                      color: AppColors.red, weight: FontWeight.w900),
+                ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _photoPicker(double s, {double height = 190}) {
+    final hasPhoto = _newPhoto != null || _existingImage != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: _pickPhoto,
+          child: Container(
+            height: height * s,
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: context.pal.fieldFill,
+              borderRadius: BorderRadius.circular(14 * s),
+              border: Border.all(
+                color: _photoError != null ? AppColors.red : _fieldBorder,
+                width: 1.8,
+              ),
+            ),
+            child: !hasPhoto
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_photo_alternate_outlined,
+                          size: 44 * s, color: context.pal.deep),
+                      SizedBox(height: 8 * s),
+                      Text('Tap to upload a photo',
+                          style: bodyStyle(15 * s,
+                              color: context.pal.deep,
+                              weight: FontWeight.w900)),
+                      SizedBox(height: 2 * s),
+                      Text('JPG, PNG or WebP, up to 5 MB',
+                          style: bodyStyle(12 * s,
+                              color: context.pal.slate,
+                              weight: FontWeight.w700)),
+                    ],
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_newPhoto != null)
+                        Image.memory(_newPhoto!.bytes, fit: BoxFit.cover)
+                      else
+                        DormImage(_existingImage),
+                      Positioned(
+                        top: 8 * s,
+                        right: 8 * s,
+                        child: Material(
+                          color: context.pal.muted,
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            tooltip: 'Remove photo',
+                            icon: const Icon(Icons.close,
+                                color: Colors.white, size: 18),
+                            onPressed: _saving ? null : _removePhoto,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 8 * s,
+                        right: 8 * s,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 12 * s, vertical: 6 * s),
+                          decoration: BoxDecoration(
+                            color: context.pal.muted,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.edit_outlined,
+                                  color: Colors.white, size: 15 * s),
+                              SizedBox(width: 6 * s),
+                              Text('Change photo',
+                                  style: bodyStyle(12 * s,
+                                      color: Colors.white,
+                                      weight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        if (_photoError != null)
+          Padding(
+            padding: EdgeInsets.only(top: 6 * s, left: 4 * s),
+            child: Text(_photoError!,
+                style: bodyStyle(12 * s,
+                    color: AppColors.red, weight: FontWeight.w800)),
+          )
+        else
+          Padding(
+            padding: EdgeInsets.only(top: 6 * s, left: 4 * s),
+            child: Text('A clear photo helps students choose your dorm.',
+                style: bodyStyle(12 * s,
+                    color: context.pal.muted, weight: FontWeight.w700)),
+          ),
+      ],
+    );
+  }
+
+  // ----------------------------------------------------------- sections
+
+  Widget _gap(double s) => SizedBox(height: 14 * s);
+
+  /// Two fields side by side (desktop).
+  Widget _pair(double s, Widget a, Widget b) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: a),
+          SizedBox(width: 16 * s),
+          Expanded(child: b),
+        ],
+      );
+
+  /// A titled white card (desktop) holding one group of fields.
+  Widget _card(double s, String title, Widget child, {String? subtitle}) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(20 * s),
+      decoration: BoxDecoration(
+        color: context.pal.surface,
+        borderRadius: BorderRadius.circular(16 * s),
+        border: Border.all(color: context.pal.line, width: 1.6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _section(s, title, subtitle: subtitle),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _nameField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Dorm Name', required: true),
+          TextFormField(
+            controller: _nameCtrl,
+            enabled: !_saving,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            decoration: _inputDeco(s, 'e.g. Happy House Dorm'),
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Enter a dorm name' : null,
+          ),
+        ],
+      );
+
+  Widget _addressField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Address', required: true),
+          TextFormField(
+            controller: _addressCtrl,
+            enabled: !_saving,
+            textInputAction: TextInputAction.next,
+            decoration:
+                _inputDeco(s, 'e.g. Mars Street, Golden Country Homes'),
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'Enter the dorm address'
+                : null,
+          ),
+        ],
+      );
+
+  Widget _rateField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Monthly Rate (\u20B1)', required: true),
+          TextFormField(
+            controller: _priceCtrl,
+            enabled: !_saving,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: _inputDeco(s, 'e.g. 3200'),
+            validator: (v) {
+              final n =
+                  int.tryParse((v ?? '').replaceAll(RegExp(r'[^0-9]'), ''));
+              if (n == null || n <= 0) {
+                return 'Enter a valid monthly rate in pesos';
+              }
+              return null;
+            },
+          ),
+        ],
+      );
+
+  Widget _roomTypeField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Room Type'),
+          Wrap(
+            spacing: 8 * s,
+            runSpacing: 6 * s,
+            children: _roomTypes.map((t) {
+              final selected = _roomType == t;
+              return ChoiceChip(
+                label: Text(t,
+                    style: bodyStyle(12.5 * s,
+                        color: selected ? Colors.white : context.pal.ink,
+                        weight: FontWeight.w800)),
+                selected: selected,
+                selectedColor: AppColors.blue,
+                backgroundColor: context.pal.fieldFill,
+                onSelected:
+                    _saving ? null : (_) => setState(() => _roomType = t),
+              );
+            }).toList(),
+          ),
+        ],
+      );
+
+  Widget _aboutField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'About This Dorm'),
+          TextFormField(
+            controller: _descCtrl,
+            enabled: !_saving,
+            maxLines: 3,
+            decoration:
+                _inputDeco(s, 'Describe distance to BatStateU, rules, etc.'),
+          ),
+        ],
+      );
+
+  Widget _inclusionsField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Inclusions'),
+          Wrap(
+            spacing: 8 * s,
+            runSpacing: 6 * s,
+            children: _inclusionOptions.map((inc) {
+              final selected = _inclusions.contains(inc);
+              return FilterChip(
+                label: Text(inc,
+                    style: bodyStyle(12 * s,
+                        color: selected ? Colors.white : context.pal.ink,
+                        weight: FontWeight.w700)),
+                selected: selected,
+                selectedColor: AppColors.blue,
+                checkmarkColor: Colors.white,
+                backgroundColor: context.pal.fieldFill,
+                onSelected: _saving
+                    ? null
+                    : (on) => setState(() {
+                          if (on) {
+                            _inclusions.add(inc);
+                          } else {
+                            _inclusions.remove(inc);
+                          }
+                        }),
+              );
+            }).toList(),
+          ),
+        ],
+      );
+
+  Widget _roomLabelField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Room Label (optional)'),
+          TextFormField(
+            controller: _roomNameCtrl,
+            enabled: !_saving,
+            decoration:
+                _inputDeco(s, 'Defaults to "<Dorm Name> - Room 1"'),
+          ),
+        ],
+      );
+
+  Widget _slotsField(double s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(s, 'Available Slots'),
+          Row(
+            children: [
+              IconButton(
+                onPressed: !_saving && _totalSlots > 1
+                    ? () => setState(() => _totalSlots--)
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              SizedBox(
+                width: 36 * s,
+                child: Text('$_totalSlots',
+                    textAlign: TextAlign.center,
+                    style: bodyStyle(18 * s, weight: FontWeight.w900)),
+              ),
+              IconButton(
+                onPressed: !_saving && _totalSlots < 12
+                    ? () => setState(() => _totalSlots++)
+                    : null,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
+          ),
+        ],
+      );
+
+  Widget _submitButton(double s, bool isEdit) => SizedBox(
+        width: double.infinity,
+        height: 52 * s,
+        child: ElevatedButton.icon(
+          onPressed: _saving ? null : _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.red,
+            disabledBackgroundColor: AppColors.red.withValues(alpha: 0.6),
+            elevation: 2,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12 * s)),
+          ),
+          icon: _saving
+              ? SizedBox(
+                  width: 20 * s,
+                  height: 20 * s,
+                  child: const CircularProgressIndicator(
+                      strokeWidth: 2.5, color: Colors.white),
+                )
+              : Icon(Icons.check_circle_outline,
+                  size: 22 * s, color: Colors.white),
+          label: Text(
+            _saving
+                ? 'Saving...'
+                : (isEdit ? 'Save Property' : 'Publish Property'),
+            style: bodyStyle(18 * s,
+                color: Colors.white, weight: FontWeight.w900),
+          ),
+        ),
+      );
+
+  Widget _header(double s, bool wide, bool isEdit) {
+    // Back arrow and title stay at the far left of the window (like other
+    // apps), no matter how wide the page is.
+    return Container(
+      width: double.infinity,
+      color: AppColors.blue,
+      padding: EdgeInsets.fromLTRB(
+          (wide ? 16 : 10) * s, 12 * s, (wide ? 28 : 14) * s, 12 * s),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            icon: Icon(Icons.arrow_back_ios_new,
+                color: Colors.white, size: 22 * s),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(isEdit ? 'Edit Property' : 'Add Property',
+                    style: headlineStyle(28 * s,
+                        color: Colors.white, weight: FontWeight.w700)),
+                Text('Tell students about your dorm',
+                    style: bodyStyle(12 * s,
+                        color: Colors.white70, weight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Phones and small tablets: one column.
+  Widget _compactBody(double s, bool isEdit) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section(s, 'Property Photo'),
+        _photoPicker(s),
+        SizedBox(height: 20 * s),
+        _section(s, 'Dorm Details'),
+        _nameField(s),
+        _gap(s),
+        _addressField(s),
+        _gap(s),
+        _rateField(s),
+        _gap(s),
+        _roomTypeField(s),
+        _gap(s),
+        _aboutField(s),
+        _gap(s),
+        _inclusionsField(s),
+        if (!isEdit) ...[
+          SizedBox(height: 20 * s),
+          _section(s, 'First Room', subtitle: 'You can add more rooms later.'),
+          _roomLabelField(s),
+          _gap(s),
+          _slotsField(s),
+        ],
+        SizedBox(height: 22 * s),
+        _submitButton(s, isEdit),
+      ],
+    );
+  }
+
+  // Desktop: photo on the left, details in cards on the right.
+  Widget _wideBody(double s, bool isEdit) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 4,
+          child: _card(
+            s,
+            'Property Photo',
+            _photoPicker(s, height: 300),
+          ),
+        ),
+        SizedBox(width: 24 * s),
+        Expanded(
+          flex: 7,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _card(
+                s,
+                'Dorm Details',
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _pair(s, _nameField(s), _addressField(s)),
+                    _gap(s),
+                    _pair(s, _rateField(s), _roomTypeField(s)),
+                    _gap(s),
+                    _aboutField(s),
+                    _gap(s),
+                    _inclusionsField(s),
+                  ],
+                ),
+              ),
+              if (!isEdit) ...[
+                SizedBox(height: 20 * s),
+                _card(
+                  s,
+                  'First Room',
+                  _pair(s, _roomLabelField(s), _slotsField(s)),
+                  subtitle: 'You can add more rooms later.',
+                ),
+              ],
+              SizedBox(height: 22 * s),
+              _submitButton(s, isEdit),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = scaleOf(context);
+    final wide = isWide(context);
     final isEdit = widget.existing != null;
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              color: AppColors.blue,
-              padding: EdgeInsets.fromLTRB(10 * s, 12 * s, 14 * s, 12 * s),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_ios_new,
-                        color: Colors.white, size: 22 * s),
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        backgroundColor: wide ? context.pal.card : context.pal.bg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _header(s, wide, isEdit),
+              Expanded(
+                // The whole page scrolls (scrollbar at the window edge), and
+                // the content is centered with a maximum width.
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    (wide ? 28 : 16) * s,
+                    (wide ? 24 : 16) * s,
+                    (wide ? 28 : 16) * s,
+                    32 * s,
                   ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(isEdit ? 'Edit Property' : 'Add Property',
-                            style: headlineStyle(28 * s,
-                                color: Colors.white, weight: FontWeight.w700)),
-                        Text('Fill in your dorm details and photo',
-                            style: bodyStyle(12 * s,
-                                color: Colors.white70, weight: FontWeight.w700)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Form(
-                    key: _formKey,
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                          16 * s, 16 * s, 16 * s, 28 * s),
-                      children: [
-                        Text('Property Photo',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 8 * s),
-                        Container(
-                          height: 170 * s,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: AppColors.fieldFill,
-                            borderRadius: BorderRadius.circular(14 * s),
-                            border: Border.all(
-                                color: const Color(0xFF6DA4F5), width: 1.8),
-                          ),
-                          child: _selectedImage == null
-                              ? Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(Icons.add_photo_alternate_outlined,
-                                          size: 40 * s,
-                                          color: AppColors.darkBlue),
-                                      SizedBox(height: 6 * s),
-                                      Text('No photo selected',
-                                          style: bodyStyle(13 * s,
-                                              color: AppColors.slate,
-                                              weight: FontWeight.w700)),
-                                    ],
-                                  ),
-                                )
-                              : Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    DormImage(_selectedImage),
-                                    Positioned(
-                                      top: 8,
-                                      right: 8,
-                                      child: Material(
-                                        color: Colors.black54,
-                                        shape: const CircleBorder(),
-                                        child: IconButton(
-                                          tooltip: 'Remove photo',
-                                          icon: const Icon(Icons.close,
-                                              color: Colors.white, size: 18),
-                                          onPressed: () => setState(() {
-                                            _selectedImage = null;
-                                            _imageUrlCtrl.clear();
-                                          }),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                        SizedBox(height: 10 * s),
-                        Text('Choose a sample photo or paste an image URL:',
-                            style: bodyStyle(12 * s,
-                                color: Colors.black54,
-                                weight: FontWeight.w700)),
-                        SizedBox(height: 8 * s),
-                        Row(
-                          children: [
-                            for (final path in _samplePhotos) ...[
-                              GestureDetector(
-                                onTap: () => setState(() {
-                                  _selectedImage = path;
-                                  _imageUrlCtrl.clear();
-                                }),
-                                child: Container(
-                                  width: 68 * s,
-                                  height: 52 * s,
-                                  margin: EdgeInsets.only(right: 8 * s),
-                                  clipBehavior: Clip.antiAlias,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10 * s),
-                                    border: Border.all(
-                                      color: _selectedImage == path
-                                          ? AppColors.red
-                                          : const Color(0xFF6DA4F5),
-                                      width: _selectedImage == path ? 2.5 : 1.4,
-                                    ),
-                                  ),
-                                  child: DormImage(path),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        SizedBox(height: 8 * s),
-                        TextField(
-                          controller: _imageUrlCtrl,
-                          decoration:
-                              _inputDeco(s, 'Or paste photo URL (https://...)'),
-                          onChanged: (v) {
-                            final trimmed = v.trim();
-                            setState(() {
-                              _selectedImage =
-                                  trimmed.isEmpty ? null : trimmed;
-                            });
-                          },
-                        ),
-                        SizedBox(height: 14 * s),
-                        Text('Dorm Name',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 6 * s),
-                        TextFormField(
-                          controller: _nameCtrl,
-                          decoration: _inputDeco(s, 'e.g. Happy House Dorm'),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Enter a dorm name'
-                              : null,
-                        ),
-                        SizedBox(height: 12 * s),
-                        Text('Address',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 6 * s),
-                        TextFormField(
-                          controller: _addressCtrl,
-                          decoration: _inputDeco(
-                              s, 'e.g. Mars Street, Golden Country Homes'),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Enter the dorm address'
-                              : null,
-                        ),
-                        SizedBox(height: 12 * s),
-                        Text('Monthly Rate (â‚±)',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 6 * s),
-                        TextFormField(
-                          controller: _priceCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: _inputDeco(s, 'e.g. 3200'),
-                          validator: (v) {
-                            final n = int.tryParse(
-                                (v ?? '').replaceAll(RegExp(r'[^0-9]'), ''));
-                            if (n == null || n <= 0) {
-                              return 'Enter a valid monthly rate in pesos';
-                            }
-                            return null;
-                          },
-                        ),
-                        SizedBox(height: 12 * s),
-                        Text('Room Type',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 6 * s),
-                        Wrap(
-                          spacing: 8 * s,
-                          children: _roomTypes.map((t) {
-                            final selected = _roomTypeCtrl.text.trim() == t;
-                            return ChoiceChip(
-                              label: Text(t,
-                                  style: bodyStyle(12.5 * s,
-                                      color: selected
-                                          ? Colors.white
-                                          : AppColors.ink,
-                                      weight: FontWeight.w800)),
-                              selected: selected,
-                              selectedColor: AppColors.blue,
-                              backgroundColor: AppColors.fieldFill,
-                              onSelected: (_) =>
-                                  setState(() => _roomTypeCtrl.text = t),
-                            );
-                          }).toList(),
-                        ),
-                        SizedBox(height: 12 * s),
-                        Text('About This Dorm',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 6 * s),
-                        TextFormField(
-                          controller: _descCtrl,
-                          maxLines: 3,
-                          decoration: _inputDeco(
-                              s, 'Describe distance to BatStateU, rules, etc.'),
-                        ),
-                        SizedBox(height: 12 * s),
-                        Text('Inclusions',
-                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
-                        SizedBox(height: 6 * s),
-                        Wrap(
-                          spacing: 8 * s,
-                          runSpacing: 6 * s,
-                          children: _inclusionOptions.map((inc) {
-                            final selected = _inclusions.contains(inc);
-                            return FilterChip(
-                              label: Text(inc,
-                                  style: bodyStyle(12 * s,
-                                      color: selected
-                                          ? Colors.white
-                                          : AppColors.ink,
-                                      weight: FontWeight.w700)),
-                              selected: selected,
-                              selectedColor: AppColors.blue,
-                              checkmarkColor: Colors.white,
-                              backgroundColor: AppColors.fieldFill,
-                              onSelected: (on) => setState(() {
-                                if (on) {
-                                  _inclusions.add(inc);
-                                } else {
-                                  _inclusions.remove(inc);
-                                }
-                              }),
-                            );
-                          }).toList(),
-                        ),
-                        if (!isEdit) ...[
-                          SizedBox(height: 14 * s),
-                          Text('First Room Label (optional)',
-                              style:
-                                  bodyStyle(14 * s, weight: FontWeight.w900)),
-                          SizedBox(height: 6 * s),
-                          TextFormField(
-                            controller: _roomNameCtrl,
-                            decoration: _inputDeco(
-                                s, 'Defaults to "<Dorm Name> - Room 1"'),
-                          ),
-                          SizedBox(height: 10 * s),
-                          Row(
-                            children: [
-                              Text('Available Slots:',
-                                  style: bodyStyle(14 * s,
-                                      weight: FontWeight.w900)),
-                              const Spacer(),
-                              IconButton(
-                                onPressed: _totalSlots > 1
-                                    ? () => setState(() => _totalSlots--)
-                                    : null,
-                                icon: const Icon(Icons.remove_circle_outline),
-                              ),
-                              Text('$_totalSlots',
-                                  style: bodyStyle(16 * s,
-                                      weight: FontWeight.w900)),
-                              IconButton(
-                                onPressed: _totalSlots < 12
-                                    ? () => setState(() => _totalSlots++)
-                                    : null,
-                                icon: const Icon(Icons.add_circle_outline),
-                              ),
-                            ],
-                          ),
-                        ],
-                        SizedBox(height: 20 * s),
-                        SizedBox(
-                          height: 52 * s,
-                          child: ElevatedButton.icon(
-                            onPressed: _submit,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.red,
-                              elevation: 2,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(12 * s)),
-                            ),
-                            icon: Icon(Icons.check_circle_outline,
-                                size: 22 * s, color: Colors.white),
-                            label: Text(
-                              isEdit ? 'Save Property' : 'Publish Property',
-                              style: bodyStyle(18 * s,
-                                  color: Colors.white,
-                                  weight: FontWeight.w900),
-                            ),
-                          ),
-                        ),
-                      ],
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints:
+                          BoxConstraints(maxWidth: wide ? 1180 : 640),
+                      child: Form(
+                        key: _formKey,
+                        child: wide
+                            ? _wideBody(s, isEdit)
+                            : _compactBody(s, isEdit),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

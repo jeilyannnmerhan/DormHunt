@@ -29,11 +29,23 @@ class _AuthPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = scaleOf(context);
+    final wide = isWide(context);
+    final pageColor = wide ? context.pal.card : context.pal.bg;
+
+    final heading = <Widget>[
+      Text(title, style: headlineStyle(28 * s, weight: FontWeight.w700)),
+      SizedBox(height: 8 * s),
+      Text(subtitle,
+          style: bodyStyle(15 * s,
+              color: context.pal.muted, weight: FontWeight.w700)),
+      SizedBox(height: 22 * s),
+    ];
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: pageColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.darkBlue,
+        backgroundColor: pageColor,
+        foregroundColor: context.pal.deep,
         elevation: 0,
         automaticallyImplyLeading: showBack,
       ),
@@ -43,39 +55,56 @@ class _AuthPage extends StatelessWidget {
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(24 * s, 0, 24 * s, 32 * s),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              // Phones keep the narrow column. On wide screens the form sits
+              // in a card on the light page background, like the login screen.
+              constraints: BoxConstraints(maxWidth: wide ? 540 : 440),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.home_rounded, size: 44 * s, color: AppColors.navy),
+                  Icon(Icons.home_rounded,
+                      size: (wide ? 52 : 44) * s, color: context.pal.navy),
                   Center(
                     child: RichText(
                       text: TextSpan(
                         style: GoogleFonts.fredoka(
-                          fontSize: 34 * s,
+                          fontSize: (wide ? 42 : 34) * s,
                           fontWeight: FontWeight.w700,
                           height: 1,
                         ),
-                        children: const [
+                        children: [
                           TextSpan(
                               text: 'Dorm',
-                              style: TextStyle(color: AppColors.blue)),
-                          TextSpan(
+                              style: TextStyle(color: context.pal.accent)),
+                          const TextSpan(
                               text: 'Hunt',
                               style: TextStyle(color: AppColors.yellow)),
                         ],
                       ),
                     ),
                   ),
-                  SizedBox(height: 28 * s),
-                  Text(title,
-                      style: headlineStyle(28 * s, weight: FontWeight.w700)),
-                  SizedBox(height: 8 * s),
-                  Text(subtitle,
-                      style: bodyStyle(15 * s,
-                          color: Colors.black54, weight: FontWeight.w700)),
-                  SizedBox(height: 22 * s),
-                  ...children,
+                  SizedBox(height: (wide ? 22 : 28) * s),
+                  if (wide)
+                    Container(
+                      padding:
+                          EdgeInsets.fromLTRB(28 * s, 26 * s, 28 * s, 22 * s),
+                      decoration: BoxDecoration(
+                        color: context.pal.surface,
+                        borderRadius: BorderRadius.circular(20 * s),
+                        border: Border.all(color: context.pal.line, width: 2),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1A0A2A66),
+                            blurRadius: 28,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [...heading, ...children],
+                      ),
+                    )
+                  else ...[...heading, ...children],
                 ],
               ),
             ),
@@ -87,6 +116,7 @@ class _AuthPage extends StatelessWidget {
 }
 
 InputDecoration _fieldDecoration(
+  BuildContext context,
   double s, {
   required String hint,
   IconData? icon,
@@ -100,17 +130,17 @@ InputDecoration _fieldDecoration(
       );
   return InputDecoration(
     hintText: hint,
-    hintStyle: bodyStyle(15 * s, color: Colors.black38, weight: FontWeight.w700),
+    hintStyle: bodyStyle(15 * s, color: context.pal.hint, weight: FontWeight.w700),
     errorText: errorText,
     errorMaxLines: 3,
-    prefixIcon: icon == null ? null : Icon(icon, color: AppColors.darkBlue),
+    prefixIcon: icon == null ? null : Icon(icon, color: context.pal.deep),
     suffixIcon: suffix,
     filled: true,
-    fillColor: AppColors.fieldFill,
+    fillColor: context.pal.fieldFill,
     contentPadding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
     border: border(const Color(0xFF4B5563)),
     enabledBorder: border(const Color(0xFF4B5563)),
-    focusedBorder: border(AppColors.blue, 2),
+    focusedBorder: border(context.pal.accent, 2),
     errorBorder: border(AppColors.red),
     focusedErrorBorder: border(AppColors.red, 2),
   );
@@ -150,7 +180,7 @@ class _PrimaryButton extends StatelessWidget {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28 * s),
-            side: const BorderSide(color: AppColors.line, width: 2),
+            side: BorderSide(color: context.pal.line, width: 2),
           ),
         ),
         child: busy
@@ -179,7 +209,7 @@ class _ErrorBox extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 14 * s),
       padding: EdgeInsets.all(12 * s),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFEEEE),
+        color: context.pal.redTint,
         borderRadius: BorderRadius.circular(12 * s),
         border: Border.all(color: const Color(0xFFFF8C8C), width: 1.4),
       ),
@@ -210,22 +240,23 @@ class _BigIcon extends StatelessWidget {
       child: Container(
         width: 84 * s,
         height: 84 * s,
-        decoration: const BoxDecoration(
-          color: AppColors.fieldFill,
+        decoration: BoxDecoration(
+          color: context.pal.fieldFill,
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, size: 44 * s, color: AppColors.blue),
+        child: Icon(icon, size: 44 * s, color: context.pal.accent),
       ),
     );
   }
 }
 
-Widget _passwordEye(bool hidden, VoidCallback onTap) => IconButton(
+Widget _passwordEye(BuildContext context, bool hidden, VoidCallback onTap) =>
+    IconButton(
       tooltip: hidden ? 'Show password' : 'Hide password',
       onPressed: onTap,
       icon: Icon(
         hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-        color: AppColors.darkBlue,
+        color: context.pal.deep,
       ),
     );
 
@@ -375,7 +406,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textInputAction:
               _cloud ? TextInputAction.send : TextInputAction.next,
           onSubmitted: _cloud ? (_) => _sendLink() : null,
-          decoration: _fieldDecoration(s,
+          decoration: _fieldDecoration(context, s,
               hint: 'you@example.com',
               icon: Icons.mail_outline,
               errorText: _emailError),
@@ -388,11 +419,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             enabled: !_busy,
             obscureText: _hidePassword,
             textInputAction: TextInputAction.next,
-            decoration: _fieldDecoration(s,
+            decoration: _fieldDecoration(context, s,
                 hint: 'At least 6 characters',
                 icon: Icons.lock_outline,
                 errorText: _passwordError,
-                suffix: _passwordEye(_hidePassword,
+                suffix: _passwordEye(context, _hidePassword,
                     () => setState(() => _hidePassword = !_hidePassword))),
           ),
           SizedBox(height: 14 * s),
@@ -403,7 +434,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             obscureText: _hidePassword,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _resetOnDevice(),
-            decoration: _fieldDecoration(s,
+            decoration: _fieldDecoration(context, s,
                 hint: 'Type it again',
                 icon: Icons.lock_outline,
                 errorText: _confirmError),
@@ -419,10 +450,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         Center(
           child: TextButton.icon(
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back, size: 18, color: AppColors.blue),
+            icon: Icon(Icons.arrow_back, size: 18, color: context.pal.accent),
             label: Text('Back to sign in',
                 style: bodyStyle(14 * s,
-                    color: AppColors.blue, weight: FontWeight.w900)),
+                    color: context.pal.accent, weight: FontWeight.w900)),
           ),
         ),
       ],
@@ -448,7 +479,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               TextSpan(
                   text: _email.text.trim(),
                   style: bodyStyle(15 * s,
-                      color: AppColors.blue, weight: FontWeight.w900)),
+                      color: context.pal.accent, weight: FontWeight.w900)),
               const TextSpan(
                   text: ', you\'ll get an email with a reset link in a '
                       'minute or two.'),
@@ -461,7 +492,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           'Didn\'t get it? Check your spam or junk folder.',
           textAlign: TextAlign.center,
           style:
-              bodyStyle(13.5 * s, color: Colors.black54, weight: FontWeight.w700),
+              bodyStyle(13.5 * s, color: context.pal.muted, weight: FontWeight.w700),
         ),
         SizedBox(height: 24 * s),
         _PrimaryButton(
@@ -479,7 +510,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   ? 'Resend email in $minutes:$seconds'
                   : 'Resend email',
               style: bodyStyle(14 * s,
-                  color: _cooldown > 0 ? Colors.black38 : AppColors.blue,
+                  color: _cooldown > 0 ? context.pal.hint : context.pal.accent,
                   weight: FontWeight.w900),
             ),
           ),
@@ -602,11 +633,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           obscureText: _hide,
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.next,
-          decoration: _fieldDecoration(s,
+          decoration: _fieldDecoration(context, s,
               hint: 'At least 6 characters',
               icon: Icons.lock_outline,
               errorText: _passwordError,
-              suffix: _passwordEye(_hide, () => setState(() => _hide = !_hide))),
+              suffix: _passwordEye(context, _hide, () => setState(() => _hide = !_hide))),
         ),
         SizedBox(height: 14 * s),
         const _Label('Confirm new password'),
@@ -617,7 +648,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _save(),
-          decoration: _fieldDecoration(s,
+          decoration: _fieldDecoration(context, s,
               hint: 'Type it again',
               icon: Icons.lock_outline,
               errorText: _confirmError),
@@ -630,7 +661,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             onPressed: _busy ? null : _toSignIn,
             child: Text('Cancel',
                 style: bodyStyle(14 * s,
-                    color: AppColors.blue, weight: FontWeight.w900)),
+                    color: context.pal.accent, weight: FontWeight.w900)),
           ),
         ),
       ],

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -386,6 +388,25 @@ class CloudRepository {
     return dormFromRow(Map<String, dynamic>.from(fresh));
   }
 
+  /// Uploads one dorm photo to the public `dorm-photos` Storage bucket
+  /// (see supabase/storage.sql) under the signed-in owner's folder and
+  /// returns its public URL.
+  static Future<String> uploadDormPhoto(
+    Uint8List bytes, {
+    required String extension,
+    required String contentType,
+  }) async {
+    final uid = userId;
+    if (uid == null) throw StateError('Not signed in');
+    final path = '$uid/${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _db.storage.from('dorm-photos').uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType),
+        );
+    return _db.storage.from('dorm-photos').getPublicUrl(path);
+  }
+
   static Future<void> deleteDorm(String dormId) async {
     await _db.from('dorms').delete().eq('id', dormId);
   }
@@ -681,6 +702,17 @@ class CloudRepository {
     if (error is PostgrestException) return _friendly(error);
     if (error is AuthException) return friendlyAuthError(error.message);
     if (error is StateError) return error.message;
+    if (error is StorageException) {
+      final msg = error.message.toLowerCase();
+      if (msg.contains('bucket not found')) {
+        return 'Photo storage is not set up yet. Run supabase/storage.sql '
+            'in the Supabase SQL Editor.';
+      }
+      if (msg.contains('row-level security') || msg.contains('unauthorized')) {
+        return 'You don\'t have permission to upload photos with this account.';
+      }
+      return 'Could not upload the photo. Please try again.';
+    }
     return _networkError;
   }
 

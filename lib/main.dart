@@ -13,6 +13,7 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SupabaseConfig.init();
+  await AppTheme.load();
   runApp(const DormHuntApp());
 }
 
@@ -64,12 +65,18 @@ class _DormHuntAppState extends State<DormHuntApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'DormHunt',
-      navigatorKey: appNavigatorKey,
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const LoginScreen(),
+    // Rebuilds the whole app when the Dark Mode switch in Settings changes.
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppTheme.mode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'DormHunt',
+        navigatorKey: appNavigatorKey,
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        darkTheme: buildDarkTheme(),
+        themeMode: mode,
+        home: const LoginScreen(),
+      ),
     );
   }
 }

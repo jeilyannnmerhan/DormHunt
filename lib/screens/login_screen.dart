@@ -3,10 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_repository.dart';
 import '../services/supabase_config.dart';
-import '../utils/validators.dart';
 import '../theme.dart';
 import 'forgot_password_screen.dart';
 import 'owner_shell_screen.dart';
+import 'register_screen.dart';
 import 'student_shell_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -114,148 +114,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _showRegistration() async {
-    final nameController = TextEditingController();
-    final emailController = TextEditingController();
-    final mobileController = TextEditingController();
-    final passwordController = TextEditingController();
-    final role = _student ? 'student' : 'owner';
-
-    String? nameError;
-    String? emailError;
-    String? mobileError;
-    String? passwordError;
-    String? formError;
-    var busy = false;
-    var hidePassword = true;
-
-    final message = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          Future<void> submit() async {
-            final n = Validators.name(nameController.text);
-            final e = Validators.email(emailController.text);
-            final m = Validators.mobile(mobileController.text);
-            final p = Validators.password(passwordController.text);
-            setDialogState(() {
-              nameError = n;
-              emailError = e;
-              mobileError = m;
-              passwordError = p;
-              formError = null;
-            });
-            if (n != null || e != null || m != null || p != null) return;
-
-            setDialogState(() => busy = true);
-            String? error;
-            try {
-              error = await AppRepository.registerAccount(
-                role: role,
-                name: nameController.text,
-                email: emailController.text,
-                mobile: mobileController.text,
-                password: passwordController.text,
-              );
-            } catch (_) {
-              error = 'Something went wrong. Please try again.';
-            }
-            if (!dialogContext.mounted) return;
-
-            // null = created. "Account created..." = created, but the user must
-            // confirm their email first. Anything else is a real error.
-            if (error == null || error.startsWith('Account created')) {
-              Navigator.of(dialogContext).pop(error ??
-                  (AppRepository.isCloud
-                      ? 'Account created. You can sign in now.'
-                      : 'Local account created'));
-            } else {
-              setDialogState(() {
-                busy = false;
-                formError = error;
-              });
-            }
-          }
-
-          return AlertDialog(
-            title: Text(AppRepository.isCloud
-                ? 'Create account'
-                : 'Create local account'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameController,
-                    enabled: !busy,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                        labelText: 'Name', errorText: nameError),
-                  ),
-                  TextField(
-                    controller: emailController,
-                    enabled: !busy,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(
-                        labelText: 'Email', errorText: emailError),
-                  ),
-                  TextField(
-                    controller: mobileController,
-                    enabled: !busy,
-                    keyboardType: TextInputType.phone,
-                    inputFormatters: Validators.phoneFormatters,
-                    decoration: InputDecoration(
-                        labelText: 'Mobile number', errorText: mobileError),
-                  ),
-                  TextField(
-                    controller: passwordController,
-                    enabled: !busy,
-                    obscureText: hidePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Password (6+ characters)',
-                      errorText: passwordError,
-                      suffixIcon: IconButton(
-                        icon: Icon(hidePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility),
-                        onPressed: () => setDialogState(
-                            () => hidePassword = !hidePassword),
-                      ),
-                    ),
-                  ),
-                  if (formError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        formError!,
-                        style: const TextStyle(
-                            color: Colors.red, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: busy ? null : submit,
-                child: busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Create'),
-              ),
-            ],
-          );
-        },
+    final message = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => RegisterScreen(role: _student ? 'student' : 'owner'),
       ),
     );
-
     if (message != null && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
@@ -264,10 +127,21 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final s = scaleOf(context);
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= kWideBreakpoint;
+    // Phones keep the design sizes. On big screens the same layout grows with
+    // the window (width and height), so it fills the screen without being
+    // stretched edge to edge or running off the bottom.
+    final byWidth = size.width / 1280;
+    final byHeight = size.height / 660;
+    final s = wide
+        ? (byWidth < byHeight ? byWidth : byHeight).clamp(1.1, 1.5).toDouble()
+        : scaleOf(context);
+    final cardWidth =
+        wide ? (size.width * 0.8).clamp(560.0, 1180.0).toDouble() : 520.0;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: wide ? context.pal.card : context.pal.bg,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
@@ -275,152 +149,179 @@ class _LoginScreenState extends State<LoginScreen> {
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints: BoxConstraints(maxWidth: cardWidth),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(20 * s, 10 * s, 20 * s, 20 * s),
                     child: Column(
-              children: [
-                SizedBox(height: 8 * s),
-                Icon(Icons.home_rounded, size: 62 * s, color: AppColors.navy),
-                SizedBox(height: 2 * s),
-                RichText(
-                  text: TextSpan(
-                    style: GoogleFonts.fredoka(
-                      fontSize: 58 * s,
-                      fontWeight: FontWeight.w700,
-                      height: 1,
-                    ),
-                    children: const [
-                      TextSpan(text: 'Dorm', style: TextStyle(color: AppColors.blue)),
-                      TextSpan(text: 'Hunt', style: TextStyle(color: AppColors.yellow)),
-                    ],
-                  ),
-                ),
-                Text(
-                  'Walk to class. Live in comfort.',
-                  style: bodyStyle(18 * s, weight: FontWeight.w900),
-                ),
-                SizedBox(height: 18 * s),
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20 * s),
-                    border: Border.all(color: AppColors.line, width: 2),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          _roleTab('Student', _student, () => setState(() => _student = true), s),
-                          Container(width: 2, height: 56 * s, color: AppColors.line),
-                          _roleTab('Dorm Owner', !_student, () => setState(() => _student = false), s),
-                        ],
-                      ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(14 * s, 14 * s, 14 * s, 16 * s),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
+                      children: [
+                        SizedBox(height: 8 * s),
+                        Icon(Icons.home_rounded,
+                            size: 62 * s, color: context.pal.navy),
+                        SizedBox(height: 2 * s),
+                        RichText(
+                          text: TextSpan(
+                            style: GoogleFonts.fredoka(
+                              fontSize: 58 * s,
+                              fontWeight: FontWeight.w700,
+                              height: 1,
+                            ),
                             children: [
-                            _label('Email', s),
-                            _emailField(s),
-                            SizedBox(height: 12 * s),
-                            _label('Password', s),
-                            _passwordField(s),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextButton(
-                                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                                    onPressed: _openForgotPassword,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        'Forgot password?',
-                                        style: bodyStyle(13 * s,
-                                            color: AppColors.blue,
-                                            weight: FontWeight.w900),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: TextButton(
-                                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                                    onPressed: _showRegistration,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        'Create account',
-                                        style: bodyStyle(13 * s,
-                                            color: AppColors.red,
-                                            weight: FontWeight.w900),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: 8 * s),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 56 * s,
-                              child: ElevatedButton(
-                                onPressed: _signingIn ? null : _signIn,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.red,
-                                  disabledBackgroundColor: AppColors.red,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(28 * s),
-                                    side: const BorderSide(
-                                        color: AppColors.line, width: 2),
-                                  ),
-                                ),
-                                child: _signingIn
-                                    ? const SizedBox(
-                                        width: 26,
-                                        height: 26,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 3,
-                                            color: Colors.white),
-                                      )
-                                    : Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Flexible(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          'Sign in as ${_student ? 'Student' : 'Owner'}',
-                                          style: bodyStyle(20 * s,
-                                              color: Colors.white,
-                                              weight: FontWeight.w900),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(width: 10 * s),
-                                    Icon(Icons.arrow_forward,
-                                        color: Colors.white, size: 28 * s),
-                                  ],
-                                ),
-                              ),
-                            ),
+                              TextSpan(
+                                  text: 'Dorm',
+                                  style: TextStyle(color: context.pal.accent)),
+                              const TextSpan(
+                                  text: 'Hunt',
+                                  style: TextStyle(color: AppColors.yellow)),
                             ],
                           ),
                         ),
-                      ),
-                    ],
+                        Text(
+                          'Walk to class. Live in comfort.',
+                          style: bodyStyle(18 * s, weight: FontWeight.w900),
+                        ),
+                        SizedBox(height: 18 * s),
+                        _formCard(s, wide),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _formCard(double s, bool wide) {
+    return Container(
+      decoration: BoxDecoration(
+        color: context.pal.surface,
+        borderRadius: BorderRadius.circular(20 * s),
+        border: Border.all(color: context.pal.line, width: 2),
+        boxShadow: wide
+            ? const [
+                BoxShadow(
+                  color: Color(0x1A0A2A66),
+                  blurRadius: 28,
+                  offset: Offset(0, 10),
+                ),
+              ]
+            : null,
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _roleTab('Student', _student,
+                  () => setState(() => _student = true), s),
+              Container(width: 2, height: 56 * s, color: context.pal.line),
+              _roleTab('Dorm Owner', !_student,
+                  () => setState(() => _student = false), s),
+            ],
+          ),
+          Padding(
+            padding: wide
+                ? EdgeInsets.fromLTRB(28 * s, 22 * s, 28 * s, 26 * s)
+                : EdgeInsets.fromLTRB(14 * s, 14 * s, 14 * s, 16 * s),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  _label('Email', s),
+                  _emailField(s),
+                  SizedBox(height: 12 * s),
+                  _label('Password', s),
+                  _passwordField(s),
+                  _linksRow(s, wide),
+                  SizedBox(height: 8 * s),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 56 * s,
+                    child: ElevatedButton(
+                      onPressed: _signingIn ? null : _signIn,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.red,
+                        disabledBackgroundColor: AppColors.red,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(28 * s),
+                          side: BorderSide(
+                              color: context.pal.line, width: 2),
+                        ),
+                      ),
+                      child: _signingIn
+                          ? const SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 3, color: Colors.white),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'Sign in as ${_student ? 'Student' : 'Owner'}',
+                                      style: bodyStyle(20 * s,
+                                          color: Colors.white,
+                                          weight: FontWeight.w900),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: 10 * s),
+                                Icon(Icons.arrow_forward,
+                                    color: Colors.white, size: 28 * s),
+                              ],
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "Forgot password?" and "Create account". On wide screens they sit under
+  /// the left and right edges of the fields; on phones they share the width.
+  Widget _linksRow(double s, bool wide) {
+    Widget link(String text, Color color, VoidCallback onTap) {
+      final label = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          style: bodyStyle(13 * s, color: color, weight: FontWeight.w900),
+        ),
+      );
+      return TextButton(
+        style: TextButton.styleFrom(
+          padding: wide
+              ? EdgeInsets.symmetric(horizontal: 4 * s, vertical: 6 * s)
+              : EdgeInsets.zero,
+        ),
+        onPressed: onTap,
+        child: label,
+      );
+    }
+
+    final forgot = link('Forgot password?', context.pal.accent, _openForgotPassword);
+    final create = link('Create account', AppColors.red, _showRegistration);
+    if (wide) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [forgot, create],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: forgot),
+        Expanded(child: create),
+      ],
     );
   }
 
@@ -432,19 +333,19 @@ class _LoginScreenState extends State<LoginScreen> {
           height: 56 * s,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? AppColors.yellow : AppColors.fieldFill,
+            color: selected ? AppColors.yellow : context.pal.fieldFill,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(label == 'Student' ? 18 * s : 0),
               topRight: Radius.circular(label == 'Dorm Owner' ? 18 * s : 0),
             ),
-            border: const Border(
-              bottom: BorderSide(color: AppColors.line, width: 2),
+            border: Border(
+              bottom: BorderSide(color: context.pal.line, width: 2),
             ),
           ),
           child: Text(
             label,
             style: bodyStyle(18 * s,
-                color: selected ? Colors.black : AppColors.blue,
+                color: selected ? Colors.black : context.pal.accent,
                 weight: FontWeight.w900),
           ),
         ),
@@ -499,7 +400,7 @@ class _LoginScreenState extends State<LoginScreen> {
             _obscurePassword
                 ? Icons.visibility_off_outlined
                 : Icons.visibility_outlined,
-            color: AppColors.darkBlue,
+            color: context.pal.deep,
           ),
         ),
       ),
@@ -509,7 +410,7 @@ class _LoginScreenState extends State<LoginScreen> {
   InputDecoration _inputDecoration(double s) {
     return InputDecoration(
       filled: true,
-      fillColor: AppColors.fieldFill,
+      fillColor: context.pal.fieldFill,
       contentPadding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 14 * s),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16 * s),
@@ -521,7 +422,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16 * s),
-        borderSide: const BorderSide(color: AppColors.blue, width: 2),
+        borderSide: BorderSide(color: context.pal.accent, width: 2),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16 * s),

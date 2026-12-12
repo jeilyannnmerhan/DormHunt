@@ -196,7 +196,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                 width: 200,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.pal.surface,
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: const [
                     BoxShadow(
@@ -248,7 +248,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.blue),
+            Icon(icon, color: context.pal.accent),
             const SizedBox(width: 10),
             Text(title, style: bodyStyle(24 / 1.6, weight: FontWeight.w800)),
           ],
@@ -261,7 +261,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: _tab == 0 ? _exploreBody(s) : _messagesBody(s),
       bottomNavigationBar: _bottomNav(s),
     );
@@ -357,7 +357,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
               child: Container(
                 padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 10 * s),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.pal.surface,
                   borderRadius: BorderRadius.circular(16 * s),
                   border: Border.all(color: const Color(0xFF91BDF6), width: 2),
                   boxShadow: const [
@@ -376,7 +376,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
                       child: Text(
                         'Showing Saved Dormitories (${_savedDormNames.length})',
                         style: bodyStyle(14 * s,
-                            color: AppColors.blue, weight: FontWeight.w900),
+                            color: context.pal.accent, weight: FontWeight.w900),
                       ),
                     ),
                     TextButton(
@@ -557,17 +557,17 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     return Container(
       height: 42 * s,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(24 * s),
       ),
       child: TextField(
         onChanged: (v) => setState(() => _query = v),
         decoration: InputDecoration(
           border: InputBorder.none,
-          prefixIcon: Icon(Icons.search, size: 28 * s, color: Colors.black),
+          prefixIcon: Icon(Icons.search, size: 28 * s, color: context.pal.ink),
           hintText: 'Search Street, Dorm Name...',
           hintStyle: bodyStyle(13.5 * s,
-              color: Colors.black87, weight: FontWeight.w800)
+              color: context.pal.soft, weight: FontWeight.w800)
               .copyWith(fontStyle: FontStyle.italic),
           contentPadding: EdgeInsets.symmetric(vertical: 9 * s),
         ),
@@ -580,14 +580,14 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
       height: 42 * s,
       padding: EdgeInsets.symmetric(horizontal: 14 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(24 * s),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
-          icon: Icon(Icons.keyboard_arrow_down, size: 30 * s, color: Colors.black),
+          icon: Icon(Icons.keyboard_arrow_down, size: 30 * s, color: context.pal.ink),
           style: bodyStyle(15.5 * s, weight: FontWeight.w900),
           items: items
               .map((e) => DropdownMenuItem(value: e, child: Text(e)))
@@ -602,9 +602,9 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
 
   Widget _bottomNav(double s) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFD9DFE9), width: 1.5)),
+      decoration: BoxDecoration(
+        color: context.pal.surface,
+        border: Border(top: BorderSide(color: context.pal.divider, width: 1.5)),
       ),
       child: SafeArea(
         top: false,
@@ -633,12 +633,12 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
             children: [
               Icon(icon,
                   size: 30 * s,
-                  color: selected ? AppColors.blue : AppColors.darkBlue),
+                  color: selected ? context.pal.accent : context.pal.deep),
               SizedBox(height: 4 * s),
               Text(
                 label,
                 style: bodyStyle(12 * s,
-                    color: selected ? AppColors.blue : Colors.black,
+                    color: selected ? context.pal.accent : context.pal.ink,
                     weight: selected ? FontWeight.w900 : FontWeight.w800),
               ),
             ],
@@ -737,7 +737,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -766,7 +766,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
               margin: EdgeInsets.symmetric(horizontal: 14 * s),
               padding: EdgeInsets.symmetric(horizontal: 16 * s, vertical: 14 * s),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.pal.surface,
                 borderRadius: BorderRadius.circular(18 * s),
                 boxShadow: const [
                   BoxShadow(
@@ -783,11 +783,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     backgroundColor: AppColors.blue,
                     child: CircleAvatar(
                       radius: 30 * s,
-                      backgroundColor: Colors.white,
+                      backgroundColor: context.pal.surface,
                       child: Text(
                           AppRepository.initialsFor(name: _name, email: _email),
                           style: bodyStyle(22 * s,
-                              color: AppColors.blue, weight: FontWeight.w900)),
+                              color: context.pal.accent, weight: FontWeight.w900)),
                     ),
                   ),
                   SizedBox(height: 10 * s),
@@ -808,7 +808,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                         ),
                         SizedBox(width: 6 * s),
                         Icon(Icons.edit_outlined,
-                            size: 18 * s, color: AppColors.blue),
+                            size: 18 * s, color: context.pal.accent),
                       ],
                     ),
                   ),
@@ -819,10 +819,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.yellow,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: AppColors.blue, width: 1.3),
+                      border: Border.all(color: context.pal.accent, width: 1.3),
                     ),
                     child: Text('Student',
-                        style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        style: bodyStyle(14 * s,
+                            color: AppColors.ink, weight: FontWeight.w900)),
                   ),
                 ],
               ),
@@ -843,7 +844,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.pal.surface,
                         borderRadius: BorderRadius.circular(18 * s),
                         border: Border.all(color: const Color(0xFFFF8C8C), width: 2),
                       ),
@@ -861,7 +862,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                                     '${widget.savedCount} saved '
                                     '${widget.savedCount == 1 ? 'Dormitory' : 'Dormitories'}',
                                     style: bodyStyle(14 * s,
-                                        color: Colors.black54, weight: FontWeight.w700)),
+                                        color: context.pal.muted, weight: FontWeight.w700)),
                               ],
                             ),
                           ),
@@ -883,7 +884,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F8FF),
+        color: context.pal.card,
         borderRadius: BorderRadius.circular(18 * s),
         border: Border.all(color: const Color(0xFF80B1F7), width: 2),
       ),
@@ -905,7 +906,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
               children: [
                 Text(title,
                     style: bodyStyle(14 * s,
-                        color: Colors.black54, weight: FontWeight.w800)),
+                        color: context.pal.muted, weight: FontWeight.w800)),
                 Text(value, style: bodyStyle(16 * s, weight: FontWeight.w900)),
               ],
             ),
@@ -1043,7 +1044,7 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
   Widget build(BuildContext context) {
     final s = scaleOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -1097,7 +1098,7 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                             child: Text(
                               time,
                               style: bodyStyle(10.5 * s,
-                                  color: Colors.black54,
+                                  color: context.pal.muted,
                                   weight: FontWeight.w700),
                             ),
                           ),
@@ -1107,18 +1108,18 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                               horizontal: 14 * s, vertical: 9 * s),
                           constraints: BoxConstraints(maxWidth: 240 * s),
                           decoration: BoxDecoration(
-                            color: mine ? AppColors.blue : AppColors.fieldFill,
+                            color: mine ? AppColors.blue : context.pal.fieldFill,
                             borderRadius: BorderRadius.circular(12 * s),
                             border: Border.all(
                                 color: mine
-                                    ? AppColors.blue
+                                    ? context.pal.accent
                                     : const Color(0xFFB8D1F7),
                                 width: 1.4),
                           ),
                           child: Text(
                             _messages[i],
                             style: bodyStyle(15 * s,
-                                color: mine ? Colors.white : AppColors.ink,
+                                color: mine ? Colors.white : context.pal.ink,
                                 weight: FontWeight.w800),
                           ),
                         ),
@@ -1143,10 +1144,11 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                     label: Text(
                       label,
                       style: bodyStyle(11.5 * s,
-                          color: AppColors.ink, weight: FontWeight.w700),
+                          color: highlight ? AppColors.ink : context.pal.ink,
+                          weight: FontWeight.w700),
                     ),
                     backgroundColor:
-                        highlight ? AppColors.yellow : AppColors.fieldFill,
+                        highlight ? AppColors.yellow : context.pal.fieldFill,
                     side: BorderSide(
                       color: highlight
                           ? AppColors.yellow
@@ -1170,20 +1172,20 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
                       decoration: InputDecoration(
                         hintText: 'Message...',
                         hintStyle: bodyStyle(14 * s,
-                            color: Colors.black45, weight: FontWeight.w700),
+                            color: context.pal.hint, weight: FontWeight.w700),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: context.pal.surface,
                         contentPadding: EdgeInsets.symmetric(
                             horizontal: 14 * s, vertical: 11 * s),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16 * s),
-                          borderSide: const BorderSide(
-                              color: AppColors.darkBlue, width: 1.6),
+                          borderSide: BorderSide(
+                              color: context.pal.outline, width: 1.6),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16 * s),
                           borderSide:
-                              const BorderSide(color: AppColors.blue, width: 2),
+                              BorderSide(color: context.pal.accent, width: 2),
                         ),
                       ),
                     ),
@@ -1234,9 +1236,9 @@ class _StudentDormCard extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(12 * s),
         decoration: BoxDecoration(
-          color: AppColors.card,
+          color: context.pal.card,
           borderRadius: BorderRadius.circular(20 * s),
-          border: Border.all(color: AppColors.line, width: 1.8),
+          border: Border.all(color: context.pal.line, width: 1.8),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1291,14 +1293,15 @@ class _StudentDormCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: AppColors.yellow,
                         borderRadius: BorderRadius.circular(18 * s),
-                        border: Border.all(color: AppColors.line, width: 1.8),
+                        border: Border.all(color: context.pal.line, width: 1.8),
                       ),
                       // This box used to be empty: the price never showed.
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
                           '₱${formatPeso(dorm.price)} /mo',
-                          style: bodyStyle(15 * s, weight: FontWeight.w900),
+                          style: bodyStyle(15 * s,
+                              color: AppColors.ink, weight: FontWeight.w900),
                         ),
                       ),
                     ),
@@ -1356,7 +1359,7 @@ class _MessageCard extends StatelessWidget {
                       style: bodyStyle(16 * s, weight: FontWeight.w900)),
                   Text(data.preview,
                       style: bodyStyle(14 * s,
-                          color: Colors.black87, weight: FontWeight.w700)),
+                          color: context.pal.soft, weight: FontWeight.w700)),
                 ],
               ),
             ),
@@ -1364,7 +1367,7 @@ class _MessageCard extends StatelessWidget {
               children: [
                 Text(data.time,
                     style: bodyStyle(13 * s,
-                        color: Colors.black87, weight: FontWeight.w800)),
+                        color: context.pal.soft, weight: FontWeight.w800)),
                 SizedBox(height: 8 * s),
                 Container(
                   width: 8 * s,
@@ -1417,7 +1420,7 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56 * s, color: AppColors.blue),
+            Icon(icon, size: 56 * s, color: context.pal.accent),
             SizedBox(height: 10 * s),
             Text(title,
                 textAlign: TextAlign.center,
@@ -1427,7 +1430,7 @@ class _EmptyState extends StatelessWidget {
               subtitle,
               textAlign: TextAlign.center,
               style: bodyStyle(14 * s,
-                  color: Colors.black54, weight: FontWeight.w700),
+                  color: context.pal.muted, weight: FontWeight.w700),
             ),
             if (actionLabel != null && onAction != null) ...[
               SizedBox(height: 14 * s),

@@ -45,7 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final s = scaleOf(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.pal.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -113,11 +113,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _toggleTile(
                     s,
                     title: 'Dark Mode',
-                    subtitle: 'Use dark appearance where available.',
+                    subtitle: 'Use a dark appearance across the app.',
                     value: _darkMode,
                     onChanged: (v) {
                       setState(() => _darkMode = v);
-                      _setSetting('dark', v);
+                      // Switches the whole app right now and saves the choice.
+                      AppTheme.setDark(v);
                     },
                   ),
                   SizedBox(height: 18 * s),
@@ -125,20 +126,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding:
                         EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF4F8FF),
+                      color: context.pal.card,
                       borderRadius: BorderRadius.circular(16 * s),
                       border: Border.all(color: const Color(0xFF80B1F7), width: 1.6),
                     ),
                     child: Row(
                       children: [
                         Icon(Icons.info_outline,
-                            color: AppColors.blue, size: 22 * s),
+                            color: context.pal.accent, size: 22 * s),
                         SizedBox(width: 10 * s),
                         Expanded(
                           child: Text(
                             'Changes are saved instantly.',
                             style: bodyStyle(14 * s,
-                                color: AppColors.blue,
+                                color: context.pal.accent,
                                 weight: FontWeight.w900),
                           ),
                         ),
@@ -215,9 +216,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       margin: EdgeInsets.only(bottom: 10 * s),
       padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 10 * s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.pal.surface,
         borderRadius: BorderRadius.circular(16 * s),
-        border: Border.all(color: AppColors.line, width: 1.6),
+        border: Border.all(color: context.pal.line, width: 1.6),
       ),
       child: Row(
         children: [
@@ -229,7 +230,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   subtitle,
                   style: bodyStyle(13 * s,
-                      color: Colors.black54, weight: FontWeight.w700),
+                      color: context.pal.muted, weight: FontWeight.w700),
                 ),
               ],
             ),
@@ -237,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeThumbColor: AppColors.blue,
+            activeThumbColor: context.pal.accent,
           ),
         ],
       ),
