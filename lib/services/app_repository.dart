@@ -4,6 +4,9 @@ import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/dorm.dart';
+import '../models/reservation.dart';
+import 'cloud_repository.dart';
+import 'supabase_config.dart';
 
 class AppRepository {
   AppRepository._();
@@ -30,10 +33,71 @@ class AppRepository {
   static Future<SharedPreferences> get _prefs =>
       SharedPreferences.getInstance();
 
+  /// True when Supabase keys were supplied. Otherwise the app runs in the
+  /// original on-device demo mode (also what widget tests use).
+  static bool get isCloud => SupabaseConfig.enabled;
+
+  /// Part of [email] before `@`, or empty string if missing.
+  static String emailPrefix(String? email) {
+    final trimmed = (email ?? '').trim();
+    if (trimmed.isEmpty) return '';
+    final at = trimmed.indexOf('@');
+    return (at > 0 ? trimmed.substring(0, at) : trimmed).trim();
+  }
+
+  /// First name for the home-screen greeting, falling back to the email
+  /// prefix before `@`, or `'there'` if both are empty.
+  static String greetingName({String? name, String? email}) {
+    final trimmedName = (name ?? '').trim();
+    if (trimmedName.isNotEmpty) {
+      return trimmedName.split(RegExp(r'\s+')).first;
+    }
+    final prefix = emailPrefix(email);
+    if (prefix.isNotEmpty) return prefix;
+    return 'there';
+  }
+
+  /// Display name for profile screens: [name] when present, otherwise the
+  /// email prefix before `@`.
+  static String displayName({String? name, String? email}) {
+    final trimmedName = (name ?? '').trim();
+    if (trimmedName.isNotEmpty) return trimmedName;
+    return emailPrefix(email);
+  }
+
+  /// One- or two-letter avatar initials from [name], falling back to [email].
+  static String initialsFor({String? name, String? email}) {
+    final source = displayName(name: name, email: email);
+    final parts = source
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
   static Future<List<String>> getSavedDorms() async {
+    if (isCloud) {
+      try {
+        return await CloudRepository.savedDormIds();
+      } catch (_) {
+        return [];
+      }
+    }
     final prefs = await _prefs;
     return prefs.getStringList(_savedDorms) ??
         const ['Happy House Dorm'];
+  }
+
+  /// Cloud: save/unsave one dorm by id. Returns an error message or null.
+  static Future<String?> setDormSaved(String dormId, bool saved) async {
+    try {
+      await CloudRepository.setSaved(dormId, saved);
+      return null;
+    } catch (_) {
+      return 'Could not update saved dorms. Check your connection.';
+    }
   }
 
   static Future<void> setSavedDorms(List<String> names) async {
@@ -42,11 +106,23 @@ class AppRepository {
   }
 
   static Future<String?> getActiveRole() async {
+    if (isCloud) return CloudRepository.currentRole();
     final prefs = await _prefs;
     return prefs.getString(_activeRole);
   }
 
   static Future<void> setActiveRole(String? role) async {
+    if (isCloud) {
+      // The Supabase session is the source of truth; only logout needs action.
+      // signOut clears the local session even when the server can't be reached,
+      // so never let a network error keep the user stuck signed in.
+      if (role == null) {
+        try {
+          await CloudRepository.signOut();
+        } catch (_) {}
+      }
+      return;
+    }
     final prefs = await _prefs;
     if (role == null) {
       await prefs.remove(_activeRole);
@@ -56,6 +132,14 @@ class AppRepository {
   }
 
   static Future<Map<String, String>> getProfile(bool owner) async {
+    if (isCloud) {
+      // Never show the local demo names for a real account.
+      try {
+        final profile = await CloudRepository.getProfile();
+        if (profile != null) return profile;
+      } catch (_) {}
+      return {'name': '', 'email': '', 'mobile': ''};
+    }
     final prefs = await _prefs;
     return {
       'name': prefs.getString(owner ? _ownerName : _studentName) ??
@@ -67,16 +151,22 @@ class AppRepository {
     };
   }
 
-  static Future<void> setProfile(
+  /// Returns an error/info message (cloud mode) or null on success.
+  static Future<String?> setProfile(
     bool owner, {
     required String name,
     required String email,
     required String mobile,
   }) async {
+    if (isCloud) {
+      return CloudRepository.updateProfile(
+          name: name, email: email, mobile: mobile);
+    }
     final prefs = await _prefs;
     await prefs.setString(owner ? _ownerName : _studentName, name);
     await prefs.setString(owner ? _ownerEmail : _studentEmail, email);
     await prefs.setString(owner ? _ownerMobile : _studentMobile, mobile);
+    return null;
   }
 
   static Future<String?> getRoomStatus(String roomName) async {
@@ -134,6 +224,7 @@ class AppRepository {
   }
 
   static Future<void> ensureDemoAccounts() async {
+    if (isCloud) return;
     final prefs = await _prefs;
     if (prefs.getString(_accounts) != null) return;
     await prefs.setString(_accounts, jsonEncode([
@@ -161,6 +252,15 @@ class AppRepository {
     required String mobile,
     required String password,
   }) async {
+    if (isCloud) {
+      return CloudRepository.register(
+        role: role,
+        name: name,
+        email: email,
+        mobile: mobile,
+        password: password,
+      );
+    }
     final prefs = await _prefs;
     final normalizedEmail = email.trim().toLowerCase();
     final accounts = jsonDecode(prefs.getString(_accounts) ?? '[]') as List<dynamic>;
@@ -183,7 +283,25 @@ class AppRepository {
     return null;
   }
 
-  static Future<Map<String, dynamic>?> loginAccount({
+  /// Returns the account on success, or an error message to show.
+  static Future<({Map<String, dynamic>? account, String? error})> loginAccount({
+    required String role,
+    required String email,
+    required String password,
+  }) async {
+    if (isCloud) {
+      final result =
+          await CloudRepository.login(role: role, email: email, password: password);
+      return (account: result.profile, error: result.error);
+    }
+    final local = await _localLogin(role: role, email: email, password: password);
+    return (
+      account: local,
+      error: local == null ? 'Invalid email, password, or role' : null,
+    );
+  }
+
+  static Future<Map<String, dynamic>?> _localLogin({
     required String role,
     required String email,
     required String password,
@@ -200,6 +318,14 @@ class AppRepository {
     }
     return null;
   }
+
+  /// Cloud: sets a new password after the reset link. Error message or null.
+  static Future<String?> updatePassword(String password) =>
+      CloudRepository.updatePassword(password);
+
+  /// Cloud: emails a reset link. Returns an error message or null.
+  static Future<String?> sendPasswordReset(String email) =>
+      CloudRepository.sendPasswordReset(email);
 
   static Future<bool> resetLocalPassword({
     required String role,
@@ -223,7 +349,39 @@ class AppRepository {
     return updated;
   }
 
+  /// Every listing students can browse. Cloud: all rows in `dorms`
+  /// (falls back to the bundled samples if the server is unreachable).
+  /// Cloud: throws when the server can't be reached, so the screen can show
+  /// an error with a retry button (it used to show fake sample dorms that
+  /// could not be saved, messaged or reserved).
+  static Future<List<Dorm>> getAllDorms() async {
+    if (isCloud) return CloudRepository.allDorms();
+    return [...await getProperties(), ...sampleDorms];
+  }
+
+  /// Cloud: insert/update one property (and its rooms). Returns the saved
+  /// dorm with real ids. Throws on failure so the caller can show an error.
+  static Future<Dorm> saveProperty(Dorm dorm) => CloudRepository.saveDorm(dorm);
+
+  static Future<void> deleteProperty(Dorm dorm) async {
+    if (dorm.id.isNotEmpty) await CloudRepository.deleteDorm(dorm.id);
+  }
+
+  /// Cloud: apply the owner's room editor values. Throws on failure.
+  static Future<void> updateRoom(
+    Room room, {
+    String? name,
+    required bool active,
+    required int occupied,
+    required int rate,
+  }) =>
+      CloudRepository.updateRoom(room,
+          name: name, active: active, occupied: occupied, rate: rate);
+
+  /// The signed-in owner's properties (cloud) or the on-device list (local).
+  /// Cloud: throws on failure (it used to look like "No properties yet").
   static Future<List<Dorm>> getProperties() async {
+    if (isCloud) return CloudRepository.myDorms();
     final prefs = await _prefs;
     final encoded = prefs.getString(_properties);
     if (encoded == null) return [];
@@ -241,15 +399,6 @@ class AppRepository {
     );
   }
 
-  static Future<List<Map<String, dynamic>>> getReservations() async {
-    final prefs = await _prefs;
-    final encoded = prefs.getString(_reservations);
-    if (encoded == null) return [];
-    return (jsonDecode(encoded) as List<dynamic>)
-        .map((item) => Map<String, dynamic>.from(item as Map))
-        .toList();
-  }
-
   static Future<List<String>> getReadInquiries() async {
     final prefs = await _prefs;
     return prefs.getStringList(_readInquiries) ?? const [];
@@ -260,19 +409,81 @@ class AppRepository {
     await prefs.setStringList(_readInquiries, names);
   }
 
-  static Future<void> addReservation({
-    required String dormName,
-    required String roomName,
-  }) async {
+  // ------------------------------------------------------- reservations
+
+  static Future<List<Reservation>> _localReservations() async {
     final prefs = await _prefs;
-    final reservations = await getReservations();
-    reservations.add({
-      'dormName': dormName,
-      'roomName': roomName,
-      'status': 'Pending',
-      'createdAt': DateTime.now().toIso8601String(),
-    });
-    await prefs.setString(_reservations, jsonEncode(reservations));
+    final encoded = prefs.getString(_reservations);
+    if (encoded == null) return [];
+    return (jsonDecode(encoded) as List<dynamic>)
+        .map((item) =>
+            Reservation.fromJson(Map<String, dynamic>.from(item as Map)))
+        .toList();
+  }
+
+  static Future<void> _saveLocalReservations(List<Reservation> items) async {
+    final prefs = await _prefs;
+    await prefs.setString(
+        _reservations, jsonEncode(items.map((r) => r.toJson()).toList()));
+  }
+
+  /// Student: own requests. Owner: requests for their dorms.
+  /// Local demo mode keeps one shared list on the device. Newest first.
+  static Future<List<Reservation>> getReservations({required bool owner}) async {
+    if (isCloud) return CloudRepository.reservations(owner: owner);
+    final items = await _localReservations();
+    items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return items;
+  }
+
+  /// Sends a reservation request. Returns an error message or null.
+  static Future<String?> reserveRoom({
+    required Dorm dorm,
+    required Room room,
+    DateTime? moveInDate,
+    String note = '',
+  }) async {
+    if (isCloud) {
+      return CloudRepository.createReservation(
+          dorm: dorm, room: room, moveInDate: moveInDate, note: note);
+    }
+    if (room.status == RoomStatus.full || room.availableSlots <= 0) {
+      return 'This room is already full.';
+    }
+    final items = await _localReservations();
+    final duplicate = items.any((r) =>
+        r.isOpen && r.dormName == dorm.name && r.roomName == room.name);
+    if (duplicate) return 'You already have an open reservation for this room.';
+    final profile = await getProfile(false);
+    final now = DateTime.now();
+    items.add(Reservation(
+      id: now.microsecondsSinceEpoch.toString(),
+      dormId: dorm.key,
+      dormName: dorm.name,
+      roomId: room.id,
+      roomName: room.name,
+      studentName: profile['name'] ?? '',
+      status: ReservationStatus.pending,
+      note: note.trim(),
+      moveInDate: moveInDate,
+      createdAt: now,
+    ));
+    await _saveLocalReservations(items);
+    return null;
+  }
+
+  /// Approve / decline / cancel. Returns an error message or null.
+  static Future<String?> setReservationStatus(
+      Reservation reservation, String status) async {
+    if (isCloud) {
+      return CloudRepository.setReservationStatus(reservation.id, status);
+    }
+    final items = await _localReservations();
+    final index = items.indexWhere((r) => r.id == reservation.id);
+    if (index < 0) return 'This reservation no longer exists.';
+    items[index] = items[index].copyWith(status: status);
+    await _saveLocalReservations(items);
+    return null;
   }
 
   static Future<void> setSetting(String key, bool value) async {

@@ -1,8 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_repository.dart';
+import '../services/supabase_config.dart';
+import '../utils/validators.dart';
 import '../theme.dart';
+import 'forgot_password_screen.dart';
 import 'owner_shell_screen.dart';
 import 'student_shell_screen.dart';
 
@@ -19,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _student = true;
   bool _obscurePassword = true;
+  bool _signingIn = false;
 
   @override
   void initState() {
@@ -28,8 +32,15 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _restoreSession() async {
-    final role = await AppRepository.getActiveRole();
-    if (!mounted || role == null) return;
+    String? role;
+    try {
+      role = await AppRepository.getActiveRole();
+    } catch (_) {
+      role = null;
+    }
+    // A reset-password link signs the user in temporarily: stay out of the
+    // app until they've set the new password.
+    if (!mounted || role == null || SupabaseConfig.passwordRecovery) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => role == 'owner'
@@ -47,94 +58,59 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _signIn() async {
+    if (_signingIn) return;
     if (!_formKey.currentState!.validate()) return;
-    final account = await AppRepository.loginAccount(
-      role: _student ? 'student' : 'owner',
+    setState(() => _signingIn = true);
+    final student = _student;
+    final result = await AppRepository.loginAccount(
+      role: student ? 'student' : 'owner',
       email: _emailController.text,
       password: _passwordController.text,
     );
+    if (!mounted) return;
+    setState(() => _signingIn = false);
+    final account = result.account;
     if (account == null) {
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid email, password, or role')),
+        SnackBar(
+            content:
+                Text(result.error ?? 'Invalid email, password, or role')),
       );
       return;
     }
-    await AppRepository.setProfile(
-      !_student,
-      name: account['name'] as String,
-      email: account['email'] as String,
-      mobile: account['mobile'] as String,
-    );
-    await AppRepository.setActiveRole(_student ? 'student' : 'owner');
+    // Cloud mode reads the profile from Supabase, so nothing to cache here.
+    if (!AppRepository.isCloud) {
+      await AppRepository.setProfile(
+        !student,
+        name: account['name'] as String? ?? '',
+        email: account['email'] as String? ?? '',
+        mobile: account['mobile'] as String? ?? '',
+      );
+    }
+    await AppRepository.setActiveRole(student ? 'student' : 'owner');
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => _student
+        builder: (_) => student
             ? const StudentShellScreen()
             : const OwnerShellScreen(),
       ),
     );
   }
 
-  Future<void> _showForgotPassword() async {
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Reset local password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Email'),
-            ),
-            TextField(
-              controller: passwordController,
-              obscureText: true,
-              decoration:
-                  const InputDecoration(labelText: 'New password (6+ characters)'),
-            ),
-          ],
+  Future<void> _openForgotPassword() async {
+    final message = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _emailController.text.trim(),
+          role: _student ? 'student' : 'owner',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Reset'),
-          ),
-        ],
       ),
     );
-    if (confirmed == true) {
-      final password = passwordController.text;
-      if (password.length < 6) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Password must have at least 6 characters')),
-        );
-      } else {
-        final updated = await AppRepository.resetLocalPassword(
-          role: _student ? 'student' : 'owner',
-          email: emailController.text,
-          newPassword: password,
-        );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(updated
-              ? 'Local password updated'
-              : 'No matching local account found')),
-        );
-      }
+    if (message != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
-    emailController.dispose();
-    passwordController.dispose();
   }
 
   Future<void> _showRegistration() async {
@@ -142,53 +118,148 @@ class _LoginScreenState extends State<LoginScreen> {
     final emailController = TextEditingController();
     final mobileController = TextEditingController();
     final passwordController = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final role = _student ? 'student' : 'owner';
+
+    String? nameError;
+    String? emailError;
+    String? mobileError;
+    String? passwordError;
+    String? formError;
+    var busy = false;
+    var hidePassword = true;
+
+    final message = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Create local account'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
-              TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-              TextField(controller: mobileController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number')),
-              TextField(controller: passwordController, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> submit() async {
+            final n = Validators.name(nameController.text);
+            final e = Validators.email(emailController.text);
+            final m = Validators.mobile(mobileController.text);
+            final p = Validators.password(passwordController.text);
+            setDialogState(() {
+              nameError = n;
+              emailError = e;
+              mobileError = m;
+              passwordError = p;
+              formError = null;
+            });
+            if (n != null || e != null || m != null || p != null) return;
+
+            setDialogState(() => busy = true);
+            String? error;
+            try {
+              error = await AppRepository.registerAccount(
+                role: role,
+                name: nameController.text,
+                email: emailController.text,
+                mobile: mobileController.text,
+                password: passwordController.text,
+              );
+            } catch (_) {
+              error = 'Something went wrong. Please try again.';
+            }
+            if (!dialogContext.mounted) return;
+
+            // null = created. "Account created..." = created, but the user must
+            // confirm their email first. Anything else is a real error.
+            if (error == null || error.startsWith('Account created')) {
+              Navigator.of(dialogContext).pop(error ??
+                  (AppRepository.isCloud
+                      ? 'Account created. You can sign in now.'
+                      : 'Local account created'));
+            } else {
+              setDialogState(() {
+                busy = false;
+                formError = error;
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: Text(AppRepository.isCloud
+                ? 'Create account'
+                : 'Create local account'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    enabled: !busy,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                        labelText: 'Name', errorText: nameError),
+                  ),
+                  TextField(
+                    controller: emailController,
+                    enabled: !busy,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                        labelText: 'Email', errorText: emailError),
+                  ),
+                  TextField(
+                    controller: mobileController,
+                    enabled: !busy,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: Validators.phoneFormatters,
+                    decoration: InputDecoration(
+                        labelText: 'Mobile number', errorText: mobileError),
+                  ),
+                  TextField(
+                    controller: passwordController,
+                    enabled: !busy,
+                    obscureText: hidePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Password (6+ characters)',
+                      errorText: passwordError,
+                      suffixIcon: IconButton(
+                        icon: Icon(hidePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () => setDialogState(
+                            () => hidePassword = !hidePassword),
+                      ),
+                    ),
+                  ),
+                  if (formError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        formError!,
+                        style: const TextStyle(
+                            color: Colors.red, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: busy ? null : submit,
+                child: busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Create'),
+              ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Create')),
-        ],
+          );
+        },
       ),
     );
-    if (confirmed == true) {
-      if (nameController.text.trim().isEmpty ||
-          !RegExp(r'^\S+@\S+\.\S+$').hasMatch(emailController.text.trim()) ||
-          passwordController.text.length < 6) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enter a name, valid email, and 6+ character password')),
-        );
-      } else {
-        final error = await AppRepository.registerAccount(
-          role: _student ? 'student' : 'owner',
-          name: nameController.text,
-          email: emailController.text,
-          mobile: mobileController.text,
-          password: passwordController.text,
-        );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error ?? 'Local account created')),
-        );
-      }
+
+    if (message != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
-    nameController.dispose();
-    emailController.dispose();
-    mobileController.dispose();
-    passwordController.dispose();
   }
 
   @override
@@ -198,10 +269,16 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20 * s, 10 * s, 20 * s, 20 * s),
-            child: Column(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(20 * s, 10 * s, 20 * s, 20 * s),
+                    child: Column(
               children: [
                 SizedBox(height: 8 * s),
                 Icon(Icons.home_rounded, size: 62 * s, color: AppColors.navy),
@@ -244,47 +321,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           key: _formKey,
                           child: Column(
                             children: [
-                            Container(
-                              padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16 * s),
-                                border: Border.all(color: const Color(0xFF4B5563), width: 1.8),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('Active Account',
-                                            style: bodyStyle(16 * s,
-                                                color: Colors.black54,
-                                                weight: FontWeight.w800)),
-                                        Text('Jeily Ann Merhan',
-                                            style: bodyStyle(19 * s,
-                                                weight: FontWeight.w900)),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: 16 * s, vertical: 3 * s),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.blue,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      _student ? 'Student' : 'Owner',
-                                      style: bodyStyle(14 * s,
-                                          color: Colors.white,
-                                          weight: FontWeight.w900),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(height: 14 * s),
                             _label('Email', s),
                             _emailField(s),
                             SizedBox(height: 12 * s),
@@ -295,7 +331,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 Expanded(
                                   child: TextButton(
                                     style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                                    onPressed: _showForgotPassword,
+                                    onPressed: _openForgotPassword,
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Text(
@@ -329,9 +365,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: double.infinity,
                               height: 56 * s,
                               child: ElevatedButton(
-                                onPressed: _signIn,
+                                onPressed: _signingIn ? null : _signIn,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.red,
+                                  disabledBackgroundColor: AppColors.red,
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(28 * s),
@@ -339,7 +376,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                         color: AppColors.line, width: 2),
                                   ),
                                 ),
-                                child: Row(
+                                child: _signingIn
+                                    ? const SizedBox(
+                                        width: 26,
+                                        height: 26,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 3,
+                                            color: Colors.white),
+                                      )
+                                    : Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Flexible(
@@ -368,6 +413,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+                ),
+              ),
             ),
           ),
         ),

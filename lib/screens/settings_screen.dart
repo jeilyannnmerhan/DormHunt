@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/app_repository.dart';
 import '../theme.dart';
@@ -156,7 +156,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           context: context,
                           builder: (dialogContext) => AlertDialog(
                             title: const Text('Log out'),
-                            content: const Text('End this local session?'),
+                            content: Text(AppRepository.isCloud
+                                ? 'Sign out of your DormHunt account?'
+                                : 'End this local session?'),
                             actions: [
                               TextButton(
                                 onPressed: () =>

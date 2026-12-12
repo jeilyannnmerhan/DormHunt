@@ -1,8 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
+import '../utils/validators.dart';
+import '../services/cloud_repository.dart';
 import '../theme.dart';
+import '../widgets/dorm_image.dart';
+import '../utils/dispose_later.dart';
+import 'reservations_screen.dart';
 import 'settings_screen.dart';
 import 'student_shell_screen.dart';
 
@@ -17,17 +22,67 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   int _tab = 0;
   final List<Dorm> _properties = [];
   final Set<String> _readInquiries = {};
-  final List<_OwnerInquiry> _inquiries = const [
-    _OwnerInquiry('JA', 'Jeily Ann Merhan', 'Pwde po bang mag visit ma...', '9:37 AM'),
-    _OwnerInquiry('GP', 'Georgie Paras', "I'm interested po sa dorm.", '7:00 PM'),
-    _OwnerInquiry('NH', 'Nicole Hepuller', 'Pwde ka naman mag vis...', '9:37 AM'),
-  ];
+  // Cloud mode starts empty and loads real conversations; local mode keeps
+  // the original demo inquiries.
+  List<_OwnerInquiry> _inquiries = AppRepository.isCloud
+      ? <_OwnerInquiry>[]
+      : const [
+          _OwnerInquiry('JA', 'Jeily Ann Merhan', 'Pwde po bang mag visit ma...', '9:37 AM'),
+          _OwnerInquiry('GP', 'Georgie Paras', "I'm interested po sa dorm.", '7:00 PM'),
+          _OwnerInquiry('NH', 'Nicole Hepuller', 'Pwde ka naman mag vis...', '9:37 AM'),
+        ];
+  String _greetName = AppRepository.isCloud
+      ? AppRepository.greetingName(
+          name: CloudRepository.userName,
+          email: CloudRepository.userEmail,
+        )
+      : 'Edmar';
+  bool _loadingProperties = AppRepository.isCloud;
+  String? _propertiesError;
+
+  bool _isUnread(_OwnerInquiry i) =>
+      i.conversationId != null ? i.unread : !_readInquiries.contains(i.name);
 
   @override
   void initState() {
     super.initState();
     _loadProperties();
     _loadReadInquiries();
+    _loadCloudInquiries();
+    _loadGreeting();
+  }
+
+  Future<void> _loadGreeting() async {
+    if (!AppRepository.isCloud) return;
+    final profile = await AppRepository.getProfile(true);
+    if (!mounted) return;
+    setState(() {
+      _greetName = AppRepository.greetingName(
+        name: profile['name'],
+        email: profile['email'],
+      );
+    });
+  }
+
+  Future<void> _loadCloudInquiries() async {
+    if (!AppRepository.isCloud) return;
+    try {
+      final chats = await CloudRepository.conversations(owner: true);
+      if (!mounted) return;
+      setState(() {
+        _inquiries = chats
+            .map((c) => _OwnerInquiry(
+                  c.initials,
+                  c.peerName,
+                  c.preview,
+                  c.timeLabel,
+                  conversationId: c.conversationId,
+                  unread: c.unread,
+                  dormName: c.dormName,
+                ))
+            .toList();
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadReadInquiries() async {
@@ -41,13 +96,23 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   }
 
   Future<void> _loadProperties() async {
-    final properties = await AppRepository.getProperties();
-    if (!mounted) return;
-    setState(() {
-      _properties
-        ..clear()
-        ..addAll(properties);
-    });
+    try {
+      final properties = await AppRepository.getProperties();
+      if (!mounted) return;
+      setState(() {
+        _loadingProperties = false;
+        _propertiesError = null;
+        _properties
+          ..clear()
+          ..addAll(properties);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingProperties = false;
+        _propertiesError = CloudRepository.describe(e);
+      });
+    }
   }
 
   Future<void> _saveProperties() async {
@@ -55,55 +120,31 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   }
 
   Future<void> _showPropertyDialog({Dorm? existing}) async {
-    final nameController = TextEditingController(text: existing?.name ?? 'New Dorm');
-    final addressController = TextEditingController(text: existing?.address ?? 'Mars Street');
-    final priceController = TextEditingController(text: '${existing?.price ?? 3000}');
-    final roomTypeController = TextEditingController(text: existing?.roomType ?? 'Bedspace');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(existing == null ? 'Add Property' : 'Edit Property'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Dorm name')),
-              TextField(controller: addressController, decoration: const InputDecoration(labelText: 'Address')),
-              TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Monthly rate')),
-              TextField(controller: roomTypeController, decoration: const InputDecoration(labelText: 'Room type')),
-            ],
-          ),
+    final ownerName = AppRepository.isCloud && existing == null
+        ? (await AppRepository.getProfile(true))['name']
+        : null;
+    if (!mounted) return;
+    final property = await Navigator.of(context).push<Dorm>(
+      MaterialPageRoute(
+        builder: (_) => OwnerPropertyFormScreen(
+          existing: existing,
+          defaultHostName: ownerName,
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Save')),
-        ],
       ),
     );
-    if (confirmed == true) {
-      final price = int.tryParse(priceController.text.trim()) ?? 3000;
-      final property = Dorm(
-        name: nameController.text.trim().isEmpty ? 'New Dorm' : nameController.text.trim(),
-        address: addressController.text.trim().isEmpty ? 'Mars Street' : addressController.text.trim(),
-        price: price,
-        roomType: roomTypeController.text.trim().isEmpty ? 'Bedspace' : roomTypeController.text.trim(),
-        image: existing?.image ?? 'assets/images/dorm1.jpg',
-        description: existing?.description ?? 'Dormitory managed by this owner.',
-        slotsAvailable: existing?.slotsAvailable ?? 1,
-        hostName: existing?.hostName ?? 'Dorm Owner',
-        isVerifiedHost: existing?.isVerifiedHost ?? false,
-        inclusions: existing?.inclusions ?? const [],
-        rooms: existing?.rooms ?? [
-          Room(
-            name: '${nameController.text.trim().isEmpty ? 'New Dorm' : nameController.text.trim()} - Room 1',
-            capacityLabel: '4 pax ${roomTypeController.text.trim().isEmpty ? 'Bedspace' : roomTypeController.text.trim()}',
-            price: price,
-            availableSlots: 1,
-            totalSlots: 4,
-            status: RoomStatus.available,
-          ),
-        ],
-      );
+    if (property == null || !mounted) return;
+    if (AppRepository.isCloud) {
+      try {
+        await AppRepository.saveProperty(property);
+        await _loadProperties();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Could not save property. ${CloudRepository.describe(e)}'),
+          ));
+        }
+      }
+    } else {
       setState(() {
         if (existing == null) {
           _properties.add(property);
@@ -116,10 +157,6 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
       });
       await _saveProperties();
     }
-    nameController.dispose();
-    addressController.dispose();
-    priceController.dispose();
-    roomTypeController.dispose();
   }
 
   Future<void> _deleteProperty(Dorm property) async {
@@ -135,8 +172,21 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
       ),
     );
     if (confirmed == true) {
-      setState(() => _properties.remove(property));
-      await _saveProperties();
+      if (AppRepository.isCloud) {
+        try {
+          await AppRepository.deleteProperty(property);
+          await _loadProperties();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('Could not delete property. ${CloudRepository.describe(e)}'),
+            ));
+          }
+        }
+      } else {
+        setState(() => _properties.remove(property));
+        await _saveProperties();
+      }
     }
   }
 
@@ -152,7 +202,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
             child: Material(
               borderRadius: BorderRadius.circular(18),
               child: Container(
-                width: 180,
+                width: 200,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -170,9 +220,21 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   children: [
                     _menuItem(Icons.person, 'Profile', () {
                       Navigator.of(context).pop();
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const OwnerProfileScreen()),
-                      );
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(builder: (_) => const OwnerProfileScreen()),
+                          )
+                          .then((_) => _loadGreeting());
+                    }),
+                    _menuItem(Icons.event_note_outlined, 'Reservations', () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => const ReservationsScreen(owner: true),
+                            ),
+                          )
+                          .then((_) => _loadProperties());
                     }),
                     _menuItem(Icons.settings, 'Settings', () {
                       Navigator.of(context).pop();
@@ -219,8 +281,17 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   }
 
   Widget _roomsBody(double s) {
-    final properties = _properties.isEmpty ? <Dorm>[sampleDorms.first] : _properties;
-    final rooms = properties.expand((property) => property.rooms).toList();
+    final properties = _properties.isEmpty && !AppRepository.isCloud
+        ? <Dorm>[sampleDorms.first]
+        : _properties;
+    final rooms = properties
+        .expand((property) =>
+            property.rooms.map((room) => (dorm: property, room: room)))
+        .toList();
+    final availableBeds =
+        rooms.fold<int>(0, (sum, r) => sum + r.room.availableSlots);
+    final totalBeds = rooms.fold<int>(0, (sum, r) => sum + r.room.totalSlots);
+    final newInquiries = _inquiries.where(_isUnread).length;
 
     return SafeArea(
       child: Column(
@@ -248,7 +319,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Hi, Edmar',
+                      Text('Hi, $_greetName',
                           style: headlineStyle(34 * s,
                               color: Colors.white, weight: FontWeight.w700)),
                       Text('Mars Street  |  Happy House Dorm',
@@ -264,13 +335,46 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
             ),
           ),
           Expanded(
-            child: rooms.isEmpty
+            child: _loadingProperties
+                ? const Center(child: CircularProgressIndicator())
+                : _propertiesError != null
+                ? _OwnerEmptyState(
+                    s: s,
+                    icon: Icons.wifi_off_rounded,
+                    title: 'Couldn\'t load your properties',
+                    subtitle: _propertiesError!,
+                    action: ElevatedButton(
+                      onPressed: () {
+                        setState(() => _loadingProperties = true);
+                        _loadProperties();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.blue,
+                        elevation: 0,
+                      ),
+                      child: Text('Try again',
+                          style: bodyStyle(15 * s,
+                              color: Colors.white, weight: FontWeight.w900)),
+                    ),
+                  )
+                : properties.isEmpty
                 ? _OwnerEmptyState(
                     s: s,
                     icon: Icons.apartment_outlined,
                     title: 'No Properties Yet',
                     subtitle:
                         'Add room entries so students can see your listings.',
+                    action: ElevatedButton.icon(
+                      onPressed: () => _showPropertyDialog(),
+                      icon: const Icon(Icons.add, color: Colors.white),
+                      label: Text('Add property',
+                          style: bodyStyle(15 * s,
+                              color: Colors.white, weight: FontWeight.w900)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.red,
+                        elevation: 0,
+                      ),
+                    ),
                   )
                 : ListView(
                     padding: EdgeInsets.fromLTRB(14 * s, 12 * s, 14 * s, 100 * s),
@@ -280,11 +384,11 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: _metricCard(s, '15 / 20', 'Available Beds', outlined: true),
+                            child: _metricCard(s, '$availableBeds / $totalBeds', 'Available Beds', outlined: true),
                           ),
                           SizedBox(width: 12 * s),
                           Expanded(
-                            child: _metricCard(s, '2', 'New Inquiries', outlined: false),
+                            child: _metricCard(s, '$newInquiries', 'New Inquiries', outlined: false),
                           ),
                         ],
                       ),
@@ -357,9 +461,9 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                                 ),
                               ),
                             )),
-                      ...rooms.map((room) => Padding(
+                      ...rooms.map((entry) => Padding(
                             padding: EdgeInsets.only(bottom: 10 * s),
-                            child: _roomCard(s, room),
+                            child: _roomCard(s, entry.room, entry.dorm),
                           )),
                     ],
                   ),
@@ -392,7 +496,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
     );
   }
 
-  Widget _roomCard(double s, Room room) {
+  Widget _roomCard(double s, Room room, Dorm dorm) {
     return Container(
       padding: EdgeInsets.all(10 * s),
       decoration: BoxDecoration(
@@ -404,11 +508,10 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(10 * s),
-            child: Image.asset(
-              'assets/images/dorm1.jpg',
+            child: DormImage(
+              dorm.image,
               width: 78 * s,
               height: 78 * s,
-              fit: BoxFit.cover,
             ),
           ),
           SizedBox(width: 10 * s),
@@ -420,7 +523,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: bodyStyle(16 * s, weight: FontWeight.w900)),
-                Text('${room.capacityLabel}  |  P ${room.price}/ month',
+                Text('${room.capacityLabel}  |  â‚±${formatPeso(room.price)} / month',
                     style: bodyStyle(13 * s,
                         color: Colors.black87, weight: FontWeight.w700)),
                 SizedBox(height: 6 * s),
@@ -439,7 +542,9 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                         border: Border.all(color: const Color(0xFF7CB2FF), width: 1.2),
                       ),
                       child: Text(
-                        room.status == RoomStatus.full ? 'Full' : 'Active',
+                        room.status == RoomStatus.full
+                            ? 'Full'
+                            : '${room.availableSlots}/${room.totalSlots} free',
                         style: bodyStyle(12 * s,
                             color: AppColors.blue, weight: FontWeight.w900),
                       ),
@@ -451,10 +556,13 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
           ),
           SizedBox(width: 8 * s),
           ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => OwnerRoomEditScreen(room: room)),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                    builder: (_) =>
+                        OwnerRoomEditScreen(room: room, dormName: dorm.name)),
               );
+              if (mounted) _loadProperties();
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.red,
@@ -500,7 +608,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Hi, Edmar',
+                      Text('Hi, $_greetName',
                           style: headlineStyle(34 * s,
                               color: Colors.white, weight: FontWeight.w700)),
                       Text('Mars Street  |  Happy House Dorm',
@@ -529,20 +637,46 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                     itemBuilder: (_, i) => InkWell(
                       onTap: () async {
                         final navigator = Navigator.of(context);
-                        setState(() => _readInquiries.add(_inquiries[i].name));
-                        await AppRepository.setReadInquiries(_readInquiries.toList());
+                        final inquiry = _inquiries[i];
+                        if (inquiry.conversationId != null) {
+                          try {
+                            await CloudRepository.markRead(inquiry.conversationId!);
+                          } catch (_) {}
+                        } else {
+                          setState(() => _readInquiries.add(inquiry.name));
+                          await AppRepository.setReadInquiries(_readInquiries.toList());
+                        }
                         if (!mounted) return;
-                        navigator.push(
+                        await navigator.push(
                           MaterialPageRoute(
-                            builder: (_) => StudentChatScreen(peerName: _inquiries[i].name),
+                            builder: (_) => StudentChatScreen(
+                              peerName: inquiry.name,
+                              conversationId: inquiry.conversationId,
+                              subtitle: inquiry.conversationId != null
+                                  ? (inquiry.dormName.isNotEmpty
+                                      ? inquiry.dormName
+                                      : 'Inquiry')
+                                  : null,
+                            ),
                           ),
                         );
+                        // Messages read while the chat was open count as read.
+                        if (inquiry.conversationId != null) {
+                          try {
+                            await CloudRepository.markRead(
+                                inquiry.conversationId!);
+                          } catch (_) {}
+                        }
+                        if (mounted) {
+                          // Pull in anything that arrived while chatting.
+                          _loadCloudInquiries();
+                        }
                       },
                       borderRadius: BorderRadius.circular(18 * s),
                       child: _OwnerInquiryCard(
                         s: s,
                         data: _inquiries[i],
-                        unread: !_readInquiries.contains(_inquiries[i].name),
+                        unread: _isUnread(_inquiries[i]),
                       ),
                     ),
                     separatorBuilder: (_, __) => SizedBox(height: 12 * s),
@@ -570,9 +704,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
               1,
               Icons.chat_bubble_outline_rounded,
               'Inquiries',
-              badge: _inquiries
-                  .where((inquiry) => !_readInquiries.contains(inquiry.name))
-                  .length,
+              badge: _inquiries.where(_isUnread).length,
             ),
           ],
         ),
@@ -584,7 +716,10 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
     final selected = _tab == index;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _tab = index),
+        onTap: () {
+          setState(() => _tab = index);
+          if (index == 1) _loadCloudInquiries();
+        },
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 10 * s),
           child: Column(
@@ -596,7 +731,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   Icon(icon,
                       size: 30 * s,
                       color: selected ? AppColors.blue : AppColors.darkBlue),
-                  if (badge != null)
+                  if (badge != null && badge > 0)
                     Positioned(
                       right: -8,
                       top: -6,
@@ -621,37 +756,83 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   }
 }
 
+
 class OwnerRoomEditScreen extends StatefulWidget {
   final Room room;
-  const OwnerRoomEditScreen({super.key, required this.room});
+  final String dormName;
+  const OwnerRoomEditScreen(
+      {super.key, required this.room, this.dormName = 'Happy House Dorm'});
 
   @override
   State<OwnerRoomEditScreen> createState() => _OwnerRoomEditScreenState();
 }
 
 class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
-  bool _active = true;
-  int _occupied = 3;
-  int _rate = 2500;
+  late final TextEditingController _labelCtrl;
+  late bool _active;
+  late int _occupied;
+  late int _rate;
+  bool _saving = false;
+
+  // Real bed count of this room (it was hard-coded to 4, so a solo room
+  // could be saved as "3/4 occupied").
+  int get _total => widget.room.totalSlots < 1 ? 1 : widget.room.totalSlots;
 
   @override
   void initState() {
     super.initState();
-    _loadRoomStatus();
+    final room = widget.room;
+    _labelCtrl = TextEditingController(text: room.name);
+    _active = room.status != RoomStatus.full;
+    _occupied = (room.totalSlots - room.availableSlots).clamp(0, _total);
+    _rate = room.price;
+    if (!_cloudRoom) _loadRoomStatus();
   }
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    super.dispose();
+  }
+
+  bool get _cloudRoom => AppRepository.isCloud && widget.room.id.isNotEmpty;
 
   Future<void> _loadRoomStatus() async {
     final status = await AppRepository.getRoomStatus(widget.room.name);
     final details = await AppRepository.getRoomDetails(widget.room.name);
     if (!mounted) return;
     setState(() {
-      _active = status != 'fully_occupied';
-      _occupied = details['occupied'] as int? ?? 3;
-      _rate = details['rate'] as int? ?? widget.room.price;
+      if (status != null) _active = status != 'fully_occupied';
+      final occupied = details['occupied'] as int?;
+      if (occupied != null) _occupied = occupied.clamp(0, _total);
+      _rate = details['rate'] as int? ?? _rate;
     });
   }
 
   Future<void> _saveRoomStatus() async {
+    if (_saving) return;
+    if (_cloudRoom) {
+      setState(() => _saving = true);
+      try {
+        await AppRepository.updateRoom(
+          widget.room,
+          name: _labelCtrl.text,
+          active: _active,
+          occupied: _occupied,
+          rate: _rate,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Could not save room. ${CloudRepository.describe(e)}'),
+        ));
+        return;
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      return;
+    }
     await AppRepository.setRoomStatus(
       widget.room.name,
       _active ? 'active' : 'fully_occupied',
@@ -687,10 +868,10 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Hi, Edmar',
+                        Text('Edit room',
                             style: headlineStyle(32 * s,
                                 color: Colors.white, weight: FontWeight.w700)),
-                        Text('Mars Street  |  Happy House Dorm',
+                        Text(widget.dormName,
                             style: bodyStyle(12 * s,
                                 color: Colors.white70, weight: FontWeight.w700)),
                       ],
@@ -706,15 +887,20 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
                   Row(
                     children: [
                       Expanded(
-                          child: Text('Happy House Dorm',
+                          child: Text(widget.dormName,
                               style: headlineStyle(32 * s, weight: FontWeight.w700))),
-                      Icon(Icons.close, color: AppColors.blue, size: 30 * s),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: Icon(Icons.close,
+                            color: AppColors.blue, size: 30 * s),
+                      ),
                     ],
                   ),
                   SizedBox(height: 8 * s),
                   Text('Room Label', style: bodyStyle(14 * s, weight: FontWeight.w900)),
                   SizedBox(height: 6 * s),
-                  _field(s, widget.room.name),
+                  _labelField(s),
                   SizedBox(height: 10 * s),
                   Text('Room Availability Status', style: bodyStyle(14 * s, weight: FontWeight.w900)),
                   SizedBox(height: 8 * s),
@@ -737,12 +923,12 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
                         child: _numberPanel(
                           s,
                           'Occupied Beds',
-                          '$_occupied/4',
+                          '$_occupied/$_total',
                           left: () => setState(() {
                             if (_occupied > 0) _occupied--;
                           }),
                           right: () => setState(() {
-                            if (_occupied < 4) _occupied++;
+                            if (_occupied < _total) _occupied++;
                           }),
                         ),
                       ),
@@ -765,7 +951,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
                   SizedBox(
                     height: 52 * s,
                     child: ElevatedButton.icon(
-                      onPressed: _saveRoomStatus,
+                      onPressed: _saving ? null : _saveRoomStatus,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.red,
                         elevation: 2,
@@ -788,28 +974,38 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
     );
   }
 
-  Widget _field(double s, String value) {
-    return Container(
-      height: 42 * s,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12 * s),
-        border: Border.all(color: const Color(0xFF6DA4F5), width: 2),
+  Widget _labelField(double s) {
+    return TextField(
+      controller: _labelCtrl,
+      textAlign: TextAlign.center,
+      style: bodyStyle(16 * s, weight: FontWeight.w900),
+      decoration: InputDecoration(
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 10 * s),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12 * s),
+          borderSide: const BorderSide(color: Color(0xFF6DA4F5), width: 2),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12 * s),
+          borderSide: const BorderSide(color: AppColors.blue, width: 2),
+        ),
       ),
-      child: Text(value, style: bodyStyle(16 * s, weight: FontWeight.w900)),
     );
   }
 
   Widget _statusButton(double s, String label, bool selected, VoidCallback onTap,
       {bool red = false}) {
+    final activeColor = red ? AppColors.red : AppColors.blue;
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12 * s),
       child: Container(
         height: 44 * s,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? (red ? AppColors.red : Colors.white) : Colors.white,
+          color: selected ? activeColor : Colors.white,
           borderRadius: BorderRadius.circular(12 * s),
           border: Border.all(
             color: red ? AppColors.red : AppColors.darkBlue,
@@ -819,7 +1015,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
         child: Text(
           label,
           style: bodyStyle(16 * s,
-              color: selected ? (red ? Colors.white : AppColors.ink) : AppColors.ink,
+              color: selected ? Colors.white : AppColors.ink,
               weight: FontWeight.w900),
         ),
       ),
@@ -891,6 +1087,7 @@ class _OwnerRoomEditScreenState extends State<OwnerRoomEditScreen> {
   }
 }
 
+
 class OwnerProfileScreen extends StatefulWidget {
   const OwnerProfileScreen({super.key});
 
@@ -899,9 +1096,9 @@ class OwnerProfileScreen extends StatefulWidget {
 }
 
 class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
-  String _name = 'Kate Nicole Hepuller';
-  String _email = 'katenicole@gmail.com';
-  String _mobile = '0912 - 345 - 6789';
+  String _name = AppRepository.isCloud ? (CloudRepository.userName ?? '') : 'Kate Nicole Hepuller';
+  String _email = AppRepository.isCloud ? (CloudRepository.userEmail ?? '') : 'katenicole@gmail.com';
+  String _mobile = AppRepository.isCloud ? '' : '0912 - 345 - 6789';
 
   @override
   void initState() {
@@ -913,9 +1110,9 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     final profile = await AppRepository.getProfile(true);
     if (!mounted) return;
     setState(() {
-      _name = profile['name']!;
-      _email = profile['email']!;
-      _mobile = profile['mobile']!;
+      _name = profile['name'] ?? '';
+      _email = profile['email'] ?? '';
+      _mobile = profile['mobile'] ?? '';
     });
   }
 
@@ -933,7 +1130,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
             children: [
               TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
               TextField(controller: emailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-              TextField(controller: mobileController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number')),
+              TextField(controller: mobileController, keyboardType: TextInputType.phone, inputFormatters: Validators.phoneFormatters, decoration: const InputDecoration(labelText: 'Mobile Number')),
             ],
           ),
         ),
@@ -943,23 +1140,34 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
         ],
       ),
     );
-    if (result == true) {
-      await AppRepository.setProfile(
+    final problem = result == true
+        ? Validators.profileProblem(
+            email: emailController.text, mobile: mobileController.text)
+        : null;
+    if (problem != null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(problem)));
+      }
+    } else if (result == true) {
+      final message = await AppRepository.setProfile(
         true,
         name: nameController.text.trim().isEmpty ? _name : nameController.text.trim(),
         email: emailController.text.trim().isEmpty ? _email : emailController.text.trim(),
         mobile: mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim(),
       );
       if (!mounted) return;
+      if (message != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
       setState(() {
         _name = nameController.text.trim().isEmpty ? _name : nameController.text.trim();
         _email = emailController.text.trim().isEmpty ? _email : emailController.text.trim();
         _mobile = mobileController.text.trim().isEmpty ? _mobile : mobileController.text.trim();
       });
     }
-    nameController.dispose();
-    emailController.dispose();
-    mobileController.dispose();
+    disposeLater([nameController, emailController, mobileController]);
   }
 
   @override
@@ -1013,7 +1221,8 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     child: CircleAvatar(
                       radius: 30 * s,
                       backgroundColor: Colors.white,
-                      child: Text('KH',
+                      child: Text(
+                          AppRepository.initialsFor(name: _name, email: _email),
                           style: bodyStyle(22 * s,
                               color: AppColors.blue, weight: FontWeight.w900)),
                     ),
@@ -1021,8 +1230,24 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                   SizedBox(height: 10 * s),
                   InkWell(
                     onTap: _editProfile,
-                    child: Text(_name,
-                        style: bodyStyle(20 * s, weight: FontWeight.w900)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                              () {
+                                final display = AppRepository.displayName(
+                                    name: _name, email: _email);
+                                return display.isEmpty ? 'Add your name' : display;
+                              }(),
+                              style:
+                                  bodyStyle(20 * s, weight: FontWeight.w900)),
+                        ),
+                        SizedBox(width: 6 * s),
+                        Icon(Icons.edit_outlined,
+                            size: 18 * s, color: AppColors.blue),
+                      ],
+                    ),
                   ),
                   SizedBox(height: 6 * s),
                   Container(
@@ -1049,7 +1274,10 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                   _profileTile(
                       s, Icons.phone_android_outlined, 'Mobile Number', _mobile),
                   SizedBox(height: 10 * s),
-                  Container(
+                  InkWell(
+                    onTap: () => Navigator.of(context).pop(),
+                    borderRadius: BorderRadius.circular(18 * s),
+                    child: Container(
                     padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 12 * s),
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -1065,7 +1293,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                             color: const Color(0xFFFFE6E6),
                             borderRadius: BorderRadius.circular(8 * s),
                           ),
-                          child: Icon(Icons.home, color: Colors.white, size: 20 * s),
+                          child: Icon(Icons.home, color: AppColors.red, size: 20 * s),
                         ),
                         SizedBox(width: 10 * s),
                         Expanded(
@@ -1074,7 +1302,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                             children: [
                               Text('See Properties',
                                   style: bodyStyle(16 * s, weight: FontWeight.w900)),
-                              Text('1 saved Dormitory',
+                              Text('Manage your listings',
                                   style: bodyStyle(14 * s,
                                       color: Colors.black54, weight: FontWeight.w700)),
                             ],
@@ -1083,6 +1311,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                         Icon(Icons.chevron_right, size: 28 * s),
                       ],
                     ),
+                  ),
                   ),
                 ],
               ),
@@ -1129,6 +1358,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     );
   }
 }
+
 
 class _OwnerInquiryCard extends StatelessWidget {
   final double s;
@@ -1196,13 +1426,27 @@ class _OwnerInquiryCard extends StatelessWidget {
   }
 }
 
+
 class _OwnerInquiry {
   final String initials;
   final String name;
   final String preview;
   final String time;
 
-  const _OwnerInquiry(this.initials, this.name, this.preview, this.time);
+  /// Supabase conversation id (null for the local demo inquiries).
+  final String? conversationId;
+  final bool unread;
+  final String dormName;
+
+  const _OwnerInquiry(
+    this.initials,
+    this.name,
+    this.preview,
+    this.time, {
+    this.conversationId,
+    this.unread = false,
+    this.dormName = '',
+  });
 }
 
 class _OwnerEmptyState extends StatelessWidget {
@@ -1210,12 +1454,14 @@ class _OwnerEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final Widget? action;
 
   const _OwnerEmptyState({
     required this.s,
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.action,
   });
 
   @override
@@ -1237,6 +1483,479 @@ class _OwnerEmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: bodyStyle(14 * s,
                   color: Colors.black54, weight: FontWeight.w700),
+            ),
+            if (action != null) ...[
+              SizedBox(height: 14 * s),
+              action!,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class OwnerPropertyFormScreen extends StatefulWidget {
+  final Dorm? existing;
+  final String? defaultHostName;
+  const OwnerPropertyFormScreen({
+    super.key,
+    this.existing,
+    this.defaultHostName,
+  });
+
+  @override
+  State<OwnerPropertyFormScreen> createState() =>
+      _OwnerPropertyFormScreenState();
+}
+
+class _OwnerPropertyFormScreenState extends State<OwnerPropertyFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _addressCtrl;
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _roomTypeCtrl;
+  late final TextEditingController _descCtrl;
+  late final TextEditingController _imageUrlCtrl;
+  late final TextEditingController _roomNameCtrl;
+  late int _totalSlots;
+  String? _selectedImage;
+  final Set<String> _inclusions = {};
+
+  static const _roomTypes = ['Bedspace', 'Shared', 'Single'];
+  static const _samplePhotos = [
+    'assets/images/dorm1.jpg',
+    'assets/images/dorm2.jpg',
+    'assets/images/dorm3.jpg',
+  ];
+  static const _inclusionOptions = [
+    'Air conditioned Rooms',
+    '24/7 CCTV',
+    'A quiet Study Area',
+    'WIFI 150 Mbps',
+    'Shared Kitchen',
+    'Laundry Area',
+    'Private Bathroom',
+    'Electric Fan',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _nameCtrl = TextEditingController(text: e?.name ?? '');
+    _addressCtrl = TextEditingController(text: e?.address ?? '');
+    _priceCtrl = TextEditingController(text: e != null ? '${e.price}' : '');
+    _roomTypeCtrl = TextEditingController(text: e?.roomType ?? 'Bedspace');
+    _descCtrl = TextEditingController(text: e?.description ?? '');
+    final existingImg = e?.image?.trim();
+    _selectedImage = (existingImg != null && existingImg.isNotEmpty)
+        ? existingImg
+        : null;
+    _imageUrlCtrl = TextEditingController(
+      text: (_selectedImage != null && _selectedImage!.startsWith('http'))
+          ? _selectedImage!
+          : '',
+    );
+    _roomNameCtrl = TextEditingController();
+    _totalSlots = 4;
+    if (e != null) _inclusions.addAll(e.inclusions);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _addressCtrl.dispose();
+    _priceCtrl.dispose();
+    _roomTypeCtrl.dispose();
+    _descCtrl.dispose();
+    _imageUrlCtrl.dispose();
+    _roomNameCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final price = int.parse(_priceCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    final name = _nameCtrl.text.trim();
+    final address = _addressCtrl.text.trim();
+    final roomType =
+        _roomTypeCtrl.text.trim().isEmpty ? 'Bedspace' : _roomTypeCtrl.text.trim();
+    final desc = _descCtrl.text.trim().isEmpty
+        ? 'Dormitory managed by this owner.'
+        : _descCtrl.text.trim();
+    final e = widget.existing;
+    final host = e?.hostName ??
+        ((widget.defaultHostName ?? '').trim().isNotEmpty
+            ? widget.defaultHostName!.trim()
+            : 'Dorm Owner');
+    final roomLabel = _roomNameCtrl.text.trim().isEmpty
+        ? '$name - Room 1'
+        : _roomNameCtrl.text.trim();
+
+    final dorm = Dorm(
+      id: e?.id ?? '',
+      ownerId: e?.ownerId ?? '',
+      name: name,
+      address: address,
+      price: price,
+      roomType: roomType,
+      image: _selectedImage,
+      description: desc,
+      slotsAvailable: e?.slotsAvailable ?? _totalSlots,
+      hostName: host,
+      isVerifiedHost: e?.isVerifiedHost ?? false,
+      inclusions: _inclusions.toList(),
+      rooms: e?.rooms ??
+          [
+            Room(
+              name: roomLabel,
+              capacityLabel: '$_totalSlots pax $roomType',
+              price: price,
+              availableSlots: _totalSlots,
+              totalSlots: _totalSlots,
+              status: RoomStatus.available,
+            ),
+          ],
+    );
+    Navigator.of(context).pop(dorm);
+  }
+
+  InputDecoration _inputDeco(double s, String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: bodyStyle(14 * s, color: Colors.black38, weight: FontWeight.w700),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding:
+            EdgeInsets.symmetric(horizontal: 14 * s, vertical: 12 * s),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12 * s),
+          borderSide: const BorderSide(color: Color(0xFF6DA4F5), width: 1.8),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12 * s),
+          borderSide: const BorderSide(color: AppColors.blue, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12 * s),
+          borderSide: const BorderSide(color: AppColors.red, width: 1.8),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12 * s),
+          borderSide: const BorderSide(color: AppColors.red, width: 2),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scaleOf(context);
+    final isEdit = widget.existing != null;
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              color: AppColors.blue,
+              padding: EdgeInsets.fromLTRB(10 * s, 12 * s, 14 * s, 12 * s),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.arrow_back_ios_new,
+                        color: Colors.white, size: 22 * s),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(isEdit ? 'Edit Property' : 'Add Property',
+                            style: headlineStyle(28 * s,
+                                color: Colors.white, weight: FontWeight.w700)),
+                        Text('Fill in your dorm details and photo',
+                            style: bodyStyle(12 * s,
+                                color: Colors.white70, weight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Form(
+                    key: _formKey,
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                          16 * s, 16 * s, 16 * s, 28 * s),
+                      children: [
+                        Text('Property Photo',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 8 * s),
+                        Container(
+                          height: 170 * s,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: AppColors.fieldFill,
+                            borderRadius: BorderRadius.circular(14 * s),
+                            border: Border.all(
+                                color: const Color(0xFF6DA4F5), width: 1.8),
+                          ),
+                          child: _selectedImage == null
+                              ? Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.add_photo_alternate_outlined,
+                                          size: 40 * s,
+                                          color: AppColors.darkBlue),
+                                      SizedBox(height: 6 * s),
+                                      Text('No photo selected',
+                                          style: bodyStyle(13 * s,
+                                              color: AppColors.slate,
+                                              weight: FontWeight.w700)),
+                                    ],
+                                  ),
+                                )
+                              : Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    DormImage(_selectedImage),
+                                    Positioned(
+                                      top: 8,
+                                      right: 8,
+                                      child: Material(
+                                        color: Colors.black54,
+                                        shape: const CircleBorder(),
+                                        child: IconButton(
+                                          tooltip: 'Remove photo',
+                                          icon: const Icon(Icons.close,
+                                              color: Colors.white, size: 18),
+                                          onPressed: () => setState(() {
+                                            _selectedImage = null;
+                                            _imageUrlCtrl.clear();
+                                          }),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                        SizedBox(height: 10 * s),
+                        Text('Choose a sample photo or paste an image URL:',
+                            style: bodyStyle(12 * s,
+                                color: Colors.black54,
+                                weight: FontWeight.w700)),
+                        SizedBox(height: 8 * s),
+                        Row(
+                          children: [
+                            for (final path in _samplePhotos) ...[
+                              GestureDetector(
+                                onTap: () => setState(() {
+                                  _selectedImage = path;
+                                  _imageUrlCtrl.clear();
+                                }),
+                                child: Container(
+                                  width: 68 * s,
+                                  height: 52 * s,
+                                  margin: EdgeInsets.only(right: 8 * s),
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10 * s),
+                                    border: Border.all(
+                                      color: _selectedImage == path
+                                          ? AppColors.red
+                                          : const Color(0xFF6DA4F5),
+                                      width: _selectedImage == path ? 2.5 : 1.4,
+                                    ),
+                                  ),
+                                  child: DormImage(path),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        SizedBox(height: 8 * s),
+                        TextField(
+                          controller: _imageUrlCtrl,
+                          decoration:
+                              _inputDeco(s, 'Or paste photo URL (https://...)'),
+                          onChanged: (v) {
+                            final trimmed = v.trim();
+                            setState(() {
+                              _selectedImage =
+                                  trimmed.isEmpty ? null : trimmed;
+                            });
+                          },
+                        ),
+                        SizedBox(height: 14 * s),
+                        Text('Dorm Name',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 6 * s),
+                        TextFormField(
+                          controller: _nameCtrl,
+                          decoration: _inputDeco(s, 'e.g. Happy House Dorm'),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Enter a dorm name'
+                              : null,
+                        ),
+                        SizedBox(height: 12 * s),
+                        Text('Address',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 6 * s),
+                        TextFormField(
+                          controller: _addressCtrl,
+                          decoration: _inputDeco(
+                              s, 'e.g. Mars Street, Golden Country Homes'),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Enter the dorm address'
+                              : null,
+                        ),
+                        SizedBox(height: 12 * s),
+                        Text('Monthly Rate (â‚±)',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 6 * s),
+                        TextFormField(
+                          controller: _priceCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: _inputDeco(s, 'e.g. 3200'),
+                          validator: (v) {
+                            final n = int.tryParse(
+                                (v ?? '').replaceAll(RegExp(r'[^0-9]'), ''));
+                            if (n == null || n <= 0) {
+                              return 'Enter a valid monthly rate in pesos';
+                            }
+                            return null;
+                          },
+                        ),
+                        SizedBox(height: 12 * s),
+                        Text('Room Type',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 6 * s),
+                        Wrap(
+                          spacing: 8 * s,
+                          children: _roomTypes.map((t) {
+                            final selected = _roomTypeCtrl.text.trim() == t;
+                            return ChoiceChip(
+                              label: Text(t,
+                                  style: bodyStyle(12.5 * s,
+                                      color: selected
+                                          ? Colors.white
+                                          : AppColors.ink,
+                                      weight: FontWeight.w800)),
+                              selected: selected,
+                              selectedColor: AppColors.blue,
+                              backgroundColor: AppColors.fieldFill,
+                              onSelected: (_) =>
+                                  setState(() => _roomTypeCtrl.text = t),
+                            );
+                          }).toList(),
+                        ),
+                        SizedBox(height: 12 * s),
+                        Text('About This Dorm',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 6 * s),
+                        TextFormField(
+                          controller: _descCtrl,
+                          maxLines: 3,
+                          decoration: _inputDeco(
+                              s, 'Describe distance to BatStateU, rules, etc.'),
+                        ),
+                        SizedBox(height: 12 * s),
+                        Text('Inclusions',
+                            style: bodyStyle(14 * s, weight: FontWeight.w900)),
+                        SizedBox(height: 6 * s),
+                        Wrap(
+                          spacing: 8 * s,
+                          runSpacing: 6 * s,
+                          children: _inclusionOptions.map((inc) {
+                            final selected = _inclusions.contains(inc);
+                            return FilterChip(
+                              label: Text(inc,
+                                  style: bodyStyle(12 * s,
+                                      color: selected
+                                          ? Colors.white
+                                          : AppColors.ink,
+                                      weight: FontWeight.w700)),
+                              selected: selected,
+                              selectedColor: AppColors.blue,
+                              checkmarkColor: Colors.white,
+                              backgroundColor: AppColors.fieldFill,
+                              onSelected: (on) => setState(() {
+                                if (on) {
+                                  _inclusions.add(inc);
+                                } else {
+                                  _inclusions.remove(inc);
+                                }
+                              }),
+                            );
+                          }).toList(),
+                        ),
+                        if (!isEdit) ...[
+                          SizedBox(height: 14 * s),
+                          Text('First Room Label (optional)',
+                              style:
+                                  bodyStyle(14 * s, weight: FontWeight.w900)),
+                          SizedBox(height: 6 * s),
+                          TextFormField(
+                            controller: _roomNameCtrl,
+                            decoration: _inputDeco(
+                                s, 'Defaults to "<Dorm Name> - Room 1"'),
+                          ),
+                          SizedBox(height: 10 * s),
+                          Row(
+                            children: [
+                              Text('Available Slots:',
+                                  style: bodyStyle(14 * s,
+                                      weight: FontWeight.w900)),
+                              const Spacer(),
+                              IconButton(
+                                onPressed: _totalSlots > 1
+                                    ? () => setState(() => _totalSlots--)
+                                    : null,
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              Text('$_totalSlots',
+                                  style: bodyStyle(16 * s,
+                                      weight: FontWeight.w900)),
+                              IconButton(
+                                onPressed: _totalSlots < 12
+                                    ? () => setState(() => _totalSlots++)
+                                    : null,
+                                icon: const Icon(Icons.add_circle_outline),
+                              ),
+                            ],
+                          ),
+                        ],
+                        SizedBox(height: 20 * s),
+                        SizedBox(
+                          height: 52 * s,
+                          child: ElevatedButton.icon(
+                            onPressed: _submit,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.red,
+                              elevation: 2,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(12 * s)),
+                            ),
+                            icon: Icon(Icons.check_circle_outline,
+                                size: 22 * s, color: Colors.white),
+                            label: Text(
+                              isEdit ? 'Save Property' : 'Publish Property',
+                              style: bodyStyle(18 * s,
+                                  color: Colors.white,
+                                  weight: FontWeight.w900),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
