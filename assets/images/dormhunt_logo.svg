@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 155" width="420" height="155" role="img" aria-label="DormHunt Logo">
+  <defs>
+    <linearGradient id="bgBadge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B4EA2"/>
+      <stop offset="100%" stop-color="#0A2A66"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded House Emblem -->
+  <g transform="translate(178, 8)">
+    <rect x="0" y="0" width="64" height="64" rx="18" fill="url(#bgBadge)"/>
+    <path d="M32 14L13 30.5C11.9 31.5 12.6 33.2 14 33.2H18V47C18 48.7 19.3 50 21 50H27.5V39.5C27.5 38.4 28.4 37.5 29.5 37.5H34.5C35.6 37.5 36.5 38.4 36.5 39.5V50H43C44.7 50 46 48.7 46 47V33.2H50C51.4 33.2 52.1 31.5 51 30.5L32 14Z" fill="#FFFFFF"/>
+    <circle cx="48" cy="18" r="5" fill="#FDB913"/>
+  </g>
+  <!-- Wordmark -->
+  <text x="210" y="118" text-anchor="middle" font-family="'Fredoka', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="48" font-weight="800" letter-spacing="-0.8">
+    <tspan fill="#0B4EA2">Dorm</tspan><tspan fill="#FDB913">Hunt</tspan>
+  </text>
+  <!-- Tagline -->
+  <text x="210" y="142" text-anchor="middle" font-family="'Lexend', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#64748B">
+    Walk to class. Live in comfort.
+  </text>
+</svg>

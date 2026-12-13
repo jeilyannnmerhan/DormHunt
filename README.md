@@ -1,69 +1,138 @@
-# DormHunt
+<p align="center">
+  <img src="assets/images/dormhunt_logo.svg" alt="DormHunt Logo" width="340" />
+</p>
 
-DormHunt is a Flutter application for helping students find dormitories near Batangas State University - Alangilan Campus.
+<p align="center">
+  <strong>Find affordable dormitories, boarding houses, and bed spaces near Batangas State University – Alangilan Campus.</strong>
+</p>
 
-## Run
+<p align="center">
+  <a href="https://dormhunt-nine.vercel.app"><strong>Live Web Demo</strong></a>
+  &nbsp;•&nbsp;
+  Built with <strong>Flutter</strong>, <strong>Dart</strong>, <strong>Supabase</strong> &amp; <strong>OpenStreetMap</strong>
+</p>
+
+---
+
+## Overview
+
+**DormHunt** is a cross-platform Flutter application (Android & Web) designed to connect BatStateU Alangilan students with nearby dormitory owners. Students can browse listings, filter by price and room type, view interactive map locations, reserve rooms, and chat with owners in real time. Dorm owners can manage properties with photo uploads, pin exact map coordinates, handle room slots, and review reservation requests.
+
+## Key Features
+
+### Student Experience
+- **Explore & Smart Filters**: Search by dorm name or street, filter by price range and room type (`Single`, `Shared`, `Bedspace`), and bookmark favorites under **Saved Dormitories**.
+- **Interactive Dorm Details**: View property photos, amenities/inclusions, host verification, per-room availability badges, and an embedded OpenStreetMap pin (`flutter_map`).
+- **Room Reservations**: Send reservation requests with optional move-in date and notes, and track live status (`Pending`, `Approved`, `Declined`, `Cancelled`).
+- **Real-Time Chat & Notifications**: Live student-to-owner messaging with quick-reply chips and instant in-app notifications for incoming messages and reservation updates.
+
+### Dorm Owner Experience
+- **Property Management**: Create, edit, and delete dorm listings with photo uploads (`image_picker` + Supabase Storage) and a tap-to-pin **Map Location Picker**.
+- **Room & Slot Control**: Update room rates, capacities, and real-time slot availability.
+- **Reservation Review & Inquiries**: Approve, decline, or cancel reservation requests and reply to student inquiries in real time.
+
+### Platform & UX
+- **Role-Based Auth**: Separate **Student** and **Dorm Owner** accounts with registration, login, and password reset via Supabase Auth (with offline local demo fallback).
+- **Light & Dark Mode**: Live theme switching persisted in Settings.
+- **Responsive Design**: Adapts cleanly across mobile phones, tablets, and desktop/web browsers.
+
+---
+
+## Tech Stack
+
+- **Frontend**: Flutter (Material 3), Dart, `google_fonts` (`Lexend` & `Fredoka`)
+- **Backend**: Supabase (`supabase_flutter`) — Auth, PostgreSQL + RLS, Realtime, Storage
+- **Maps**: `flutter_map` + `latlong2` (OpenStreetMap tiles)
+- **Media & Local State**: `image_picker`, `shared_preferences`
+
+---
+
+## Getting Started
+
+### 1. Prerequisites
+- Flutter SDK (`>=3.3.0 <4.0.0`)
+- A Supabase project (optional — runs in local demo mode if no keys are supplied)
+
+### 2. Supabase One-Time Setup
+1. Create a project at [supabase.com](https://supabase.com).
+2. In the **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql) to create tables, RLS policies, triggers, and Realtime publications.
+3. Run [`supabase/storage.sql`](supabase/storage.sql) once to create the `dorm-photos` Storage bucket and owner upload policies.
+4. Copy `env.example.json` to `env.json` (git-ignored) and add your **Project URL** and **anon / publishable key**:
+   ```json
+   {
+     "SUPABASE_URL": "https://YOUR-PROJECT.supabase.co",
+     "SUPABASE_ANON_KEY": "YOUR-PUBLISHABLE-KEY"
+   }
+   ```
+
+### 3. Run the App
 
 ```powershell
 flutter pub get
+
+# Run on Web with Supabase
+flutter run -d chrome --dart-define-from-file=env.json
+
+# Run on Android device/emulator
+flutter run -d android --dart-define-from-file=env.json
+```
+
+*(You can also run `run_web.bat` on Windows.)*
+
+### 4. Build for Release
+
+```powershell
+# Android APK
+flutter build apk --release --dart-define-from-file=env.json
+
+# Web bundle
+flutter build web --release --dart-define-from-file=env.json
+```
+
+### 5. Run Checks & Tests
+
+```powershell
 flutter analyze
 flutter test
-flutter run -d windows
 ```
 
-Use `flutter run -d chrome` for the web build.
+---
 
-## Implemented MVP behavior
+## Project Structure
 
-- Student and Dorm Owner tabs provide separate local demo sessions.
-- Local account registration and login use SHA-256 password hashes stored on-device.
-- Local password reset updates matching role/email accounts.
-- Property create, edit, and delete operations persist on-device.
-- Dorm detail maps use free OpenStreetMap tiles with flutter_map.
-- Owner inquiries can be marked read locally.
-- The app validates login form input and persists the selected role locally.
-- Saved dorms, profile edits, settings, room status, and local chat messages persist on the device.
-- Dorm, room, and inquiry content are local demo data from the existing app model.
+```text
+lib/
+├── main.dart                         # App entry point, Supabase init, theme wiring
+├── theme.dart                        # AppColors, light/dark AppPalette, responsive scaling
+├── models/
+│   ├── dorm.dart                     # Dorm & Room models + Supabase serializers
+│   └── reservation.dart              # Reservation model + status helpers
+├── screens/
+│   ├── login_screen.dart             # Role-based sign-in
+│   ├── register_screen.dart          # Student / Owner account creation
+│   ├── forgot_password_screen.dart   # Password reset flow
+│   ├── student_shell_screen.dart     # Explore, Saved, Messages, Profile, Live Chat
+│   ├── dorm_detail_screen.dart       # Dorm showcase, map, room reservation sheet
+│   ├── owner_shell_screen.dart       # Dashboard, Properties, Add/Edit with photo & map pin
+│   ├── reservations_screen.dart      # Student & Owner reservation management
+│   └── settings_screen.dart          # Dark mode, notification toggles, account settings
+├── services/
+│   ├── supabase_config.dart          # Environment key loading & Supabase client
+│   ├── cloud_repository.dart         # Supabase Auth, DB, Storage, Realtime queries
+│   ├── app_repository.dart           # Unified cloud/local repository facade
+│   └── realtime_notifications.dart   # Real-time in-app message & reservation alerts
+└── widgets/
+    └── dorm_image.dart               # Asset & network image renderer with fallback
 
-## Supabase backend (real accounts, shared data, live chat)
-
-The app can run against a Supabase project. Without keys it keeps the on-device demo mode described above, so `flutter test` and quick demos still work offline.
-
-**One-time setup**
-
-1. Create a project at supabase.com.
-2. Open **SQL Editor**, paste `supabase/schema.sql`, and run it. It creates the tables, security policies (RLS), the signup trigger, realtime for chat, and 3 demo dorms.
-3. For development, go to **Authentication > Providers > Email** and turn off **Confirm email** so new accounts can sign in immediately. Turn it back on for production.
-4. Copy the **Project URL** and the **anon / publishable key** from **Project Settings > API**. Never put the `service_role` key in the app.
-
-**Run with your keys**
-
-```powershell
-flutter pub get
-flutter run -d chrome `
-  --dart-define=SUPABASE_URL=https://YOUR-PROJECT.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=YOUR-ANON-KEY
+supabase/
+├── schema.sql                        # Tables, RLS policies, triggers, realtime
+└── storage.sql                       # dorm-photos bucket & access policies
 ```
 
-**What goes through Supabase when keys are set:** sign up / sign in / sign out, password-reset email, profiles, dorm listings and rooms (owners create/edit/delete, all students see them), saved dorms, room status/occupancy, student-to-owner chat (live), and the owner inquiries list. Settings (dark mode, toggles) stay on the device.
+---
 
-**Reservations:** students tap **Reserve** on a room in a dorm's details, optionally add a move-in date and a note, and track requests under **Reservations** in the menu. Owners see requests under **Reservations** and can approve, decline, or cancel. The database enforces the rules: only the dorm's owner can approve or decline, students can only cancel their own, a student can't have two open requests for the same room, and approving takes one slot from the room (cancelling an approved one gives it back). Demo dorms with no owner account can't take reservations. If you already ran `schema.sql` before, run it again; it's safe to re-run and adds the new columns, triggers and policies.
+## Troubleshooting
 
-**Not done yet:** photo uploads (listings use the 3 bundled images) and push notifications.
-
-**Keys file:** copy `env.example.json` to `env.json`, fill it in, and run with `flutter run --dart-define-from-file=env.json`. `env.json` is git-ignored.
-
-## Troubleshooting Supabase
-
-- **Login screen says "Demo mode"**: the app didn't get your keys. Run with `flutter run -d chrome --dart-define-from-file=env.json` (a plain `flutter run` ignores `env.json`). The red line under it says exactly what's missing.
-- **"Your account has no profile yet" / old accounts can't sign in**: run the latest `supabase/schema.sql` again in the SQL Editor. It now creates profiles for accounts that signed up before the script was run.
-- **"Confirm your email first"**: open the link from Supabase, or turn off **Confirm email** under Authentication > Providers > Email while developing.
-- **"The database tables are missing" / "out of date"**: re-run `supabase/schema.sql` (safe to re-run).
-- **Password reset on web**: start the app with `run_web.bat` (always `http://localhost:5000`) and add `http://localhost:5000/**` under Authentication > URL Configuration > Redirect URLs. Flow: *Forgot password?* → enter email → *Check your email* → the link opens the app on *Set a new password* → *Go to sign in*. Without the redirect URL, Supabase sends people to the project's Site URL instead.
-- **Messaging / Reserve doesn't work on the 3 demo dorms**: re-run `supabase/schema.sql`. The demo dorms are given to the first Dorm Owner account (or to the first owner who signs up later), and that owner receives the chats and reservation requests. To pick a different owner, see the *DEMO DORM OWNER* section in `schema.sql`.
-
-## Known infrastructure limits (local demo mode)
-
-This MVP does not claim real cloud authentication, database sync, real-time chat, push notifications, or cloud image storage. Those features require a real provider project and credentials. SharedPreferences is local storage and is not a multi-device backend.
-
-See `IMPLEMENTATION_PLAN.md` for the implementation phases and backend follow-up requirements.
+- **App shows "Demo mode"**: Pass `--dart-define-from-file=env.json` when running or building (plain `flutter run` ignores `env.json`).
+- **"Confirm your email first"**: Confirm via email link, or disable **Confirm email** under *Authentication → Providers → Email* during development.
+- **Password reset redirect on web**: Add your app URL (e.g. `https://dormhunt-nine.vercel.app/**` or `http://localhost:5000/**`) under *Authentication → URL Configuration → Redirect URLs* in Supabase.
