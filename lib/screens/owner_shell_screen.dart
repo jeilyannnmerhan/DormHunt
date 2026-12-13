@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
@@ -8,6 +8,7 @@ import '../models/dorm.dart';
 import '../services/app_repository.dart';
 import '../utils/validators.dart';
 import '../services/cloud_repository.dart';
+import '../services/realtime_notifications.dart';
 import '../theme.dart';
 import '../widgets/dorm_image.dart';
 import '../utils/dispose_later.dart';
@@ -43,6 +44,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
       : 'Edmar';
   bool _loadingProperties = AppRepository.isCloud;
   String? _propertiesError;
+  RealtimeNotifier? _notifier;
 
   bool _isUnread(_OwnerInquiry i) =>
       i.conversationId != null ? i.unread : !_readInquiries.contains(i.name);
@@ -54,6 +56,37 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
     _loadReadInquiries();
     _loadCloudInquiries();
     _loadGreeting();
+    _notifier = RealtimeNotifier(
+      isOwner: true,
+      onMessagesChanged: _loadCloudInquiries,
+      onReservationsChanged: _loadProperties,
+      onNotify: (notice) {
+        if (!mounted) return;
+        showRealtimeBanner(
+          context,
+          notice,
+          onView: () {
+            if (!mounted) return;
+            if (notice.kind == NoticeKind.message) {
+              setState(() => _tab = 1);
+              _loadCloudInquiries();
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const ReservationsScreen(owner: true),
+                ),
+              );
+            }
+          },
+        );
+      },
+    )..start();
+  }
+
+  @override
+  void dispose() {
+    _notifier?.dispose();
+    super.dispose();
   }
 
   Future<void> _loadGreeting() async {

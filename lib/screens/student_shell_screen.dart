@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/dorm.dart';
 import '../services/app_repository.dart';
 import '../services/cloud_repository.dart';
+import '../services/realtime_notifications.dart';
 import '../theme.dart';
 import '../utils/dispose_later.dart';
 import '../utils/validators.dart';
@@ -38,6 +39,7 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
   bool _loadingDorms = AppRepository.isCloud;
   String? _dormsError;
   List<ChatSummary> _cloudChats = [];
+  RealtimeNotifier? _notifier;
   String _greetName = AppRepository.isCloud
       ? AppRepository.greetingName(
     name: CloudRepository.userName,
@@ -52,6 +54,37 @@ class _StudentShellScreenState extends State<StudentShellScreen> {
     _loadCustomDorms();
     _loadGreeting();
     _loadCloudChats();
+    _notifier = RealtimeNotifier(
+      isOwner: false,
+      onMessagesChanged: _loadCloudChats,
+      onReservationsChanged: _loadCustomDorms,
+      onNotify: (notice) {
+        if (!mounted) return;
+        showRealtimeBanner(
+          context,
+          notice,
+          onView: () {
+            if (!mounted) return;
+            if (notice.kind == NoticeKind.message) {
+              setState(() => _tab = 1);
+              _loadCloudChats();
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const ReservationsScreen(owner: false),
+                ),
+              );
+            }
+          },
+        );
+      },
+    )..start();
+  }
+
+  @override
+  void dispose() {
+    _notifier?.dispose();
+    super.dispose();
   }
 
   Future<void> _loadGreeting() async {
@@ -1434,6 +1467,7 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
   void initState() {
     super.initState();
     if (_cloud) {
+      RealtimeNotifier.activeConversationId = widget.conversationId;
       _startCloudChat();
     } else {
       _loadMessages();
@@ -1483,6 +1517,9 @@ class _StudentChatScreenState extends State<StudentChatScreen> {
 
   @override
   void dispose() {
+    if (RealtimeNotifier.activeConversationId == widget.conversationId) {
+      RealtimeNotifier.activeConversationId = null;
+    }
     _sub?.cancel();
     _ctrl.dispose();
     super.dispose();

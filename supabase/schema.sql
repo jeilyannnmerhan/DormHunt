@@ -380,7 +380,7 @@ create trigger reservations_before_update
   before update on public.reservations
   for each row execute function public.reservation_before_update();
 
--- Realtime for live chat.
+-- Realtime for live chat & reservation notifications.
 do $$
 begin
   alter publication supabase_realtime add table public.messages;
@@ -388,6 +388,14 @@ exception
   when duplicate_object then null;   -- already added
   when undefined_object then         -- publication missing: create it
     create publication supabase_realtime for table public.messages;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.reservations;
+exception
+  when duplicate_object then null;   -- already added
+  when undefined_object then null;
 end $$;
 
 -- ============ OPTIONAL SEED: the 3 demo dorms ============
